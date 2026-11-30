@@ -367,6 +367,7 @@
     .walkbar, .walkarrive, .walkrecenter { display: none; }
     body.walking .routepill, body.walking .cards { display: none !important; }
     body.no-cards .cards { display: none !important; }   /* LocalLane: the map stays clear; stops live in the page's list */
+    body.no-cards .detail__actions a.is-primary { background: #2f5e3a; }   /* LocalLane's forest green, not the directory's blue */
     /* Walking directions: a panel on the right with the turn-by-turn list. "Put away" slides it
        off to the side, leaving a slim tab that still shows the next turn; tap or pull the tab to bring it back. */
     body.walking .walkbar { display: block; }
@@ -1246,6 +1247,14 @@
         popup._node = node;
         // Only one pin card is open at a time: opening another closes the previous one.
         popup.on('open', function () {
+          // LocalLane (style=mansfield, no card row): a tap on a pin goes straight to the full listing,
+          // no pin card in between. "Back to map" returns to the walk.
+          if (document.body.classList.contains('no-cards')) {
+            openDetail(place);
+            popup.remove();
+            setActive(place);
+            return;
+          }
           if (openPopup && openPopup !== popup) openPopup.remove();
           openPopup = popup;
           setActive(place);
