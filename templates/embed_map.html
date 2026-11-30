@@ -1080,6 +1080,30 @@
         cooperativeGestures: window.parent !== window && !STORY_MODE
       });
 
+      // ---- LocalLane's "Matcha Paper" map (style=mansfield) ---------------------
+      // The walking style is built on Mapbox Standard, whose colours can be set from here: cream land, soft
+      // green parks, white streets, quiet labels, so the app's cream cards, forest route and bamboo pins sit
+      // on a map in the same palette. Change a colour here, push, and every LocalLane map follows (no Studio
+      // publish needed). Only on LocalLane's maps; the directory's own map keeps its style.
+      var MATCHA_PAPER = {
+        lightPreset: 'day', theme: 'faded',
+        colorLand: '#F6F3EC', colorBuildings: '#ECE6DA', colorCommercial: '#F0EBE1', colorEducation: '#EDE6D8',
+        colorMedical: '#F2E8E4', colorIndustrial: '#EAE6DE', colorGreenspace: '#DDE8CF', colorWater: '#C9DDE3',
+        colorRoads: '#FFFFFF', colorTrunks: '#FBF8F2', colorMotorways: '#F1E4C8',
+        colorRoadLabels: '#6E7570', colorPlaceLabels: '#4A524C', colorPointOfInterestLabels: '#8A6A3C', colorAdminBoundaries: '#C9C2B4',
+        densityPointOfInterestLabels: 2
+      };
+      if (document.body.classList.contains('no-cards')) {
+        map.on('style.load', function () {
+          var imports = (map.getStyle() && map.getStyle().imports) || [];
+          var base = imports.filter(function (i) { return /mapbox\/standard/.test(String(i.url || '')); })[0] || imports[0];
+          if (!base || typeof map.setConfigProperty !== 'function') return;   // not a Standard-based style: leave it as it is
+          Object.keys(MATCHA_PAPER).forEach(function (k) {
+            try { map.setConfigProperty(base.id, k, MATCHA_PAPER[k]); } catch (e) {}
+          });
+        });
+      }
+
       map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
       // Full screen the whole page (not just the map) so the
       // place cards stay visible when it is full screen.
