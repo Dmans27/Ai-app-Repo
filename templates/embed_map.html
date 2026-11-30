@@ -368,24 +368,30 @@
     body.walking .routepill, body.walking .cards { display: none !important; }
     body.no-cards .cards { display: none !important; }   /* LocalLane: the map stays clear; stops live in the page's list */
     body.no-cards .detail__actions a.is-primary { background: #2f5e3a; }   /* LocalLane's forest green, not the directory's blue */
-    /* Walking directions: a panel on the right with the turn-by-turn list. "Put away" slides it
-       off to the side, leaving a slim tab that still shows the next turn; tap or pull the tab to bring it back. */
+    /* Walking directions: a panel at the top with the turn-by-turn list. "Put away" slides it up out of
+       sight, leaving a pill at the top with the next turn (icon, distance, what to do); tap the pill, or pull
+       it down, to see every step again. */
     body.walking .walkbar { display: block; }
-    .walkbar__panel { position: absolute; z-index: 6; top: calc(var(--safe-top, 0px) + 10px); right: 10px; width: min(340px, calc(100% - 20px));
+    .walkbar__panel { position: absolute; z-index: 6; top: calc(var(--safe-top, 0px) + 10px); left: 0; right: 0; margin: 0 auto; width: min(420px, calc(100% - 20px));
       max-height: calc(100% - var(--safe-top, 0px) - 160px); box-sizing: border-box; display: flex; flex-direction: column;
       padding: 12px 12px 10px 14px; border-radius: 18px; background: rgba(16,18,20,0.92); color: #fff; border: 0.5px solid rgba(255,255,255,0.18);
       -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 8px 24px rgba(0,0,0,0.35);
       transition: transform 0.3s ease, opacity 0.3s ease; }
-    .walkbar.is-tucked .walkbar__panel { transform: translateX(calc(100% + 20px)); opacity: 0; pointer-events: none; }
-    .walkbar__tab { position: absolute; z-index: 6; right: 0; top: 38%; display: flex; flex-direction: column; align-items: center; gap: 6px;
-      width: 58px; padding: 12px 0 10px; border: 0.5px solid rgba(255,255,255,0.2); border-right: 0; border-radius: 16px 0 0 16px;
-      background: rgba(16,18,20,0.92); color: #fff; font: inherit; cursor: pointer; touch-action: none;
+    .walkbar.is-tucked .walkbar__panel { transform: translateY(calc(-100% - 30px)); opacity: 0; pointer-events: none; }
+    .walkbar__tab { position: absolute; z-index: 6; top: calc(var(--safe-top, 0px) + 10px); left: 50%; display: flex; align-items: center; gap: 10px;
+      max-width: calc(100% - 24px); box-sizing: border-box; padding: 9px 12px 9px 10px; border: 0.5px solid rgba(255,255,255,0.2); border-radius: 999px;
+      background: rgba(16,18,20,0.92); color: #fff; font: inherit; text-align: left; cursor: pointer; touch-action: none;
       -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 6px 18px rgba(0,0,0,0.3);
-      transform: translateX(100%); transition: transform 0.3s ease; }
-    .walkbar.is-tucked .walkbar__tab { transform: none; }
-    .walkbar__tab svg { width: 26px; height: 26px; fill: none; stroke: #b3d69a; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-    .walkbar__tab .walkbar__tabdist { font-size: 12.5px; font-weight: 800; line-height: 1.1; text-align: center; }
-    .walkbar__tab .walkbar__chev { width: 14px; height: 14px; stroke: rgba(255,255,255,0.6); }
+      transform: translate(-50%, calc(-100% - 40px)); transition: transform 0.3s ease; }
+    .walkbar.is-tucked .walkbar__tab { transform: translate(-50%, 0); }
+    .walkbar__tabicon { flex: none; width: 34px; height: 34px; padding: 6px; box-sizing: border-box; border-radius: 50%; background: rgba(179,214,154,0.16);
+      fill: none; stroke: #b3d69a; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .walkbar__tabdist { flex: none; font-size: 16px; font-weight: 800; line-height: 1; white-space: nowrap; }
+    .walkbar__tabtext { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.78); }
+    .walkbar__tabtext:empty { display: none; }
+    .walkbar__tabsteps { flex: none; display: flex; align-items: center; gap: 3px; padding: 6px 9px 6px 10px; border-radius: 999px; background: rgba(255,255,255,0.14);
+      font-size: 12.5px; font-weight: 800; color: #fff; }
+    .walkbar__chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
     .walkbar__tuck { flex: 0 0 auto; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(255,255,255,0.12); color: #fff; cursor: pointer;
       display: flex; align-items: center; justify-content: center; }
     .walkbar__tuck svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -1775,11 +1781,12 @@
         bar.setAttribute('aria-live', 'polite');
         bar.innerHTML = '<div class="walkbar__panel"><div class="walkbar__row"><span class="walkbar__num" hidden></span><div class="walkbar__text"><div class="walkbar__next"></div>' +
           '<div class="walkbar__eta"></div></div><button type="button" class="walkbar__end">End</button>' +
-          '<button type="button" class="walkbar__tuck" aria-label="Put the directions away"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>' +
+          '<button type="button" class="walkbar__tuck" aria-label="Hide the steps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div>' +
           '<div class="walkbar__turn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span></span></div>' +
           '<ol class="walkbar__list" aria-label="Turn by turn"></ol></div>' +
-          '<button type="button" class="walkbar__tab" aria-label="Show the directions"><svg class="walkbar__tabicon" viewBox="0 0 24 24" aria-hidden="true"></svg>' +
-          '<span class="walkbar__tabdist"></span><svg class="walkbar__chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>';
+          '<button type="button" class="walkbar__tab" aria-label="Show every step"><svg class="walkbar__tabicon" viewBox="0 0 24 24" aria-hidden="true"></svg>' +
+          '<span class="walkbar__tabdist"></span><span class="walkbar__tabtext"></span>' +
+          '<span class="walkbar__tabsteps">Steps<svg class="walkbar__chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button>';
         var arrive = document.createElement('div');
         arrive.className = 'walkarrive';
         arrive.hidden = true;
@@ -1804,8 +1811,8 @@
         bar.querySelector('.walkbar__tuck').addEventListener('click', function () { setTucked(true); });
         var tab = bar.querySelector('.walkbar__tab'), tabX = null;
         tab.addEventListener('click', function () { setTucked(false); });
-        tab.addEventListener('touchstart', function (e) { tabX = e.touches[0].clientX; }, { passive: true });
-        tab.addEventListener('touchmove', function (e) { if (tabX !== null && tabX - e.touches[0].clientX > 20) { tabX = null; setTucked(false); } }, { passive: true });
+        tab.addEventListener('touchstart', function (e) { tabX = e.touches[0].clientY; }, { passive: true });
+        tab.addEventListener('touchmove', function (e) { if (tabX !== null && e.touches[0].clientY - tabX > 20) { tabX = null; setTucked(false); } }, { passive: true });
         recenter.addEventListener('click', function () {
           if (!walk) return;
           walk.follow = true;
@@ -1833,7 +1840,7 @@
         });
         // Moving the map by hand stops following until Recenter.
         map.on('dragstart', function () { if (walk && walk.follow) { walk.follow = false; recenter.hidden = false; } });
-        walkEls = { bar: bar, list: bar.querySelector('.walkbar__list'), tabIcon: bar.querySelector('.walkbar__tabicon'), tabDist: bar.querySelector('.walkbar__tabdist'),
+        walkEls = { bar: bar, list: bar.querySelector('.walkbar__list'), tabIcon: bar.querySelector('.walkbar__tabicon'), tabDist: bar.querySelector('.walkbar__tabdist'), tabText: bar.querySelector('.walkbar__tabtext'),
                     num: bar.querySelector('.walkbar__num'), next: bar.querySelector('.walkbar__next'),
                     eta: bar.querySelector('.walkbar__eta'), turn: bar.querySelector('.walkbar__turn'),
                     turnIcon: bar.querySelector('.walkbar__turn svg'), turnText: bar.querySelector('.walkbar__turn span'),
@@ -1926,6 +1933,7 @@
         ui.list.innerHTML = '';
         ui.tabIcon.innerHTML = TURN_ICONS.straight;
         ui.tabDist.textContent = '\u2026';
+        ui.tabText.textContent = text;
       }
 
       // The turn-by-turn list: every turn still ahead (to the last stop), the first one highlighted
@@ -1977,6 +1985,7 @@
           ui.list.innerHTML = '';
           ui.tabIcon.innerHTML = TURN_ICONS.arrive;
           ui.tabDist.textContent = 'Done';
+          ui.tabText.textContent = ui.next.textContent;
           return;
         }
         var s = route.stops[walk.next];
@@ -2002,6 +2011,8 @@
         // The tab (when the directions are put away) keeps the next turn in view.
         ui.tabIcon.innerHTML = turnIcon(st);
         ui.tabDist.textContent = off > OFF_M ? '\u2026' : distText(st ? st.along - along : left);
+        ui.tabText.textContent = off > OFF_M ? 'Finding a new way' : !st ? 'Continue to ' + s.name
+          : st.type === 'arrive' ? 'Arrive at ' + s.name : st.text;
         paintStepList(along, off, st);
       }
 
