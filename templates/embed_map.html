@@ -502,59 +502,100 @@
     @keyframes bpin-drop { 0% { transform: translateY(-46px) scale(0.6); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
     @media (prefers-reduced-motion: reduce) { .bpin.is-new { animation: none; } }
 
-    /* ══ LocalLane's look (style=mansfield, body.no-cards): light paper everywhere, forest green for the main
+    /* ══ LocalLane's look (style=mansfield, body.ll): light paper everywhere, forest green for the main
        action, bamboo for stop numbers, Source Serif for names. Only on LocalLane's maps; the directory's own
        map keeps its look. paper #f6f3ec · card #fbfaf6 · soft black #1f2522 · forest #2f5e3a · bamboo #c69255 ══ */
-    body.no-cards { --ll-paper: #f6f3ec; --ll-card: #fbfaf6; --ll-ink: #1f2522; --ll-quiet: #5e6a63; --ll-line: rgba(31,37,34,0.09);
+    body.ll { --ll-paper: #f6f3ec; --ll-card: #fbfaf6; --ll-ink: #1f2522; --ll-quiet: #5e6a63; --ll-line: rgba(31,37,34,0.09);
       --ll-forest: #2f5e3a; --ll-tint: rgba(47,94,58,0.1); --ll-bamboo: #c69255; --ll-bamboo-dark: #8a6a3c;
       --ll-serif: "Source Serif 4", Georgia, serif; --ll-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     /* stop pins: bamboo, like the stop list */
-    body.no-cards.has-route .mk--stop .mk__dot, body.no-cards .mk.is-active .mk__dot { background: var(--ll-bamboo) !important; }
+    body.ll.has-route .mk--stop .mk__dot, body.ll .mk.is-active .mk__dot { background: var(--ll-bamboo) !important; }
     /* the route pill at the top */
-    body.no-cards .routepill { background: rgba(251,250,246,0.96); color: var(--ll-ink); border-color: var(--ll-line); box-shadow: 0 6px 18px rgba(31,37,34,0.16); font-family: var(--ll-sans); }
-    body.no-cards .routepill svg { color: var(--ll-forest); }
-    body.no-cards .routepill small { color: var(--ll-quiet); opacity: 1; }
-    body.no-cards .routepill__start { background: var(--ll-forest); color: #f6f3ec; }
+    body.ll .routepill { background: rgba(251,250,246,0.96); color: var(--ll-ink); border-color: var(--ll-line); box-shadow: 0 6px 18px rgba(31,37,34,0.16); font-family: var(--ll-sans); }
+    body.ll .routepill svg { color: var(--ll-forest); }
+    body.ll .routepill small { color: var(--ll-quiet); opacity: 1; }
+    body.ll .routepill__start { background: var(--ll-forest); color: #f6f3ec; }
     /* walking: the next-turn pill and the steps panel */
-    body.no-cards .walkbar__tab, body.no-cards .walkbar__panel { background: rgba(251,250,246,0.97); color: var(--ll-ink); border-color: var(--ll-line);
+    body.ll .walkbar__tab, body.ll .walkbar__panel { background: rgba(251,250,246,0.97); color: var(--ll-ink); border-color: var(--ll-line);
       box-shadow: 0 8px 24px rgba(31,37,34,0.18); font-family: var(--ll-sans); }
-    body.no-cards .walkbar__tabicon { background: var(--ll-tint); stroke: var(--ll-forest); }
-    body.no-cards .walkbar__tabtext { color: var(--ll-quiet); }
-    body.no-cards .walkbar__tabsteps { background: var(--ll-tint); color: var(--ll-forest); }
-    body.no-cards .walkbar__num { background: var(--ll-bamboo) !important; color: #fff; }
-    body.no-cards .walkbar__next { font-family: var(--ll-serif); font-weight: 700; font-size: 17px; }
-    body.no-cards .walkbar__eta { color: var(--ll-quiet); }
-    body.no-cards .walkbar__end { background: var(--ll-tint); color: var(--ll-forest); }
-    body.no-cards .walkbar__tuck { background: var(--ll-tint); color: var(--ll-forest); }
-    body.no-cards .walkbar__turn { border-top-color: var(--ll-line); }
-    body.no-cards .walkbar__turn svg { stroke: var(--ll-forest); }
-    body.no-cards .walkbar__step { border-top-color: var(--ll-line); color: var(--ll-quiet); }
-    body.no-cards .walkbar__step svg { stroke: rgba(31,37,34,0.45); }
-    body.no-cards .walkbar__step b { color: var(--ll-quiet); }
-    body.no-cards .walkbar__step.is-stop { color: var(--ll-ink); }
-    body.no-cards .walkbar__step.is-stop svg { stroke: var(--ll-bamboo); }
-    body.no-cards.walking .walkrecenter:not([hidden]) { background: var(--ll-card); color: var(--ll-forest); box-shadow: 0 6px 18px rgba(31,37,34,0.18); font-family: var(--ll-sans); }
+    body.ll .walkbar__tabicon { background: var(--ll-tint); stroke: var(--ll-forest); }
+    body.ll .walkbar__tabtext { color: var(--ll-quiet); }
+    body.ll .walkbar__tabsteps { background: var(--ll-tint); color: var(--ll-forest); }
+    body.ll .walkbar__num { background: var(--ll-bamboo) !important; color: #fff; }
+    body.ll .walkbar__next { font-family: var(--ll-serif); font-weight: 700; font-size: 17px; }
+    body.ll .walkbar__eta { color: var(--ll-quiet); }
+    body.ll .walkbar__end { background: var(--ll-tint); color: var(--ll-forest); }
+    body.ll .walkbar__tuck { background: var(--ll-tint); color: var(--ll-forest); }
+    body.ll .walkbar__turn { border-top-color: var(--ll-line); }
+    body.ll .walkbar__turn svg { stroke: var(--ll-forest); }
+    body.ll .walkbar__step { border-top-color: var(--ll-line); color: var(--ll-quiet); }
+    body.ll .walkbar__step svg { stroke: rgba(31,37,34,0.45); }
+    body.ll .walkbar__step b { color: var(--ll-quiet); }
+    body.ll .walkbar__step.is-stop { color: var(--ll-ink); }
+    body.ll .walkbar__step.is-stop svg { stroke: var(--ll-bamboo); }
+    body.ll.walking .walkrecenter:not([hidden]) { background: var(--ll-card); color: var(--ll-forest); box-shadow: 0 6px 18px rgba(31,37,34,0.18); font-family: var(--ll-sans); }
     /* "You're at stop 2 of 3" */
-    body.no-cards.walking .walkarrive:not([hidden]) { background: var(--ll-card); color: var(--ll-ink); box-shadow: 0 12px 30px rgba(31,37,34,0.2); font-family: var(--ll-sans); }
-    body.no-cards .walkarrive__kicker { color: var(--ll-bamboo-dark); }
-    body.no-cards .walkarrive__name { font-family: var(--ll-serif); font-weight: 700; font-size: 20px; }
-    body.no-cards .walkarrive__row button { background: #fff; color: var(--ll-ink); box-shadow: inset 0 0 0 1px var(--ll-line); }
-    body.no-cards .walkarrive__row button.is-primary { background: var(--ll-forest); color: #f6f3ec; box-shadow: none; }
-    body.no-cards .walkarrive__thanks, body.no-cards .walkarrive__fp button.is-on { color: var(--ll-forest); }
+    body.ll.walking .walkarrive:not([hidden]) { background: var(--ll-card); color: var(--ll-ink); box-shadow: 0 12px 30px rgba(31,37,34,0.2); font-family: var(--ll-sans); }
+    body.ll .walkarrive__kicker { color: var(--ll-bamboo-dark); }
+    body.ll .walkarrive__name { font-family: var(--ll-serif); font-weight: 700; font-size: 20px; }
+    body.ll .walkarrive__row button { background: #fff; color: var(--ll-ink); box-shadow: inset 0 0 0 1px var(--ll-line); }
+    body.ll .walkarrive__row button.is-primary { background: var(--ll-forest); color: #f6f3ec; box-shadow: none; }
+    body.ll .walkarrive__thanks, body.ll .walkarrive__fp button.is-on { color: var(--ll-forest); }
     /* the full listing (a tap on a stop) */
-    body.no-cards .detail, body.no-cards .detail__bar { background: var(--ll-paper); color: var(--ll-ink); font-family: var(--ll-sans); }
-    body.no-cards .detail__bar { border-bottom-color: var(--ll-line); }
-    body.no-cards .detail__back { background: var(--ll-tint); color: var(--ll-forest); }
-    body.no-cards .detail__back:focus { outline: none; } body.no-cards .detail__back:focus-visible { outline: 2px solid var(--ll-forest); outline-offset: 2px; }
-    body.no-cards .detail__name { font-family: var(--ll-serif); font-weight: 700; font-size: 26px; letter-spacing: -0.01em; }
-    body.no-cards .detail__cat { background: var(--ll-tint); color: var(--ll-forest); }
-    body.no-cards .detail__rating, body.no-cards .detail__stars, body.no-cards .detail__take-stars { color: var(--ll-bamboo-dark); }
-    body.no-cards .detail__actions a, body.no-cards .detail__actions button { background: #fff; color: var(--ll-ink); box-shadow: inset 0 0 0 1px var(--ll-line); }
-    body.no-cards .detail__actions a.is-primary { background: var(--ll-forest); color: #f6f3ec; box-shadow: none; }
-    body.no-cards .detail__h { color: var(--ll-bamboo-dark); }
-    body.no-cards .detail__tag { background: #fff; border-color: var(--ll-line); }
-    body.no-cards .detail__note { border-left-color: var(--ll-bamboo); }
-    body.no-cards .detail__review { border-top-color: var(--ll-line); }
+    body.ll .detail, body.ll .detail__bar { background: var(--ll-paper); color: var(--ll-ink); font-family: var(--ll-sans); }
+    body.ll .detail__bar { border-bottom-color: var(--ll-line); }
+    body.ll .detail__back { background: var(--ll-tint); color: var(--ll-forest); }
+    body.ll .detail__back:focus { outline: none; } body.ll .detail__back:focus-visible { outline: 2px solid var(--ll-forest); outline-offset: 2px; }
+    body.ll .detail__name { font-family: var(--ll-serif); font-weight: 700; font-size: 26px; letter-spacing: -0.01em; }
+    body.ll .detail__cat { background: var(--ll-tint); color: var(--ll-forest); }
+    body.ll .detail__rating, body.ll .detail__stars, body.ll .detail__take-stars { color: var(--ll-bamboo-dark); }
+    body.ll .detail__actions a, body.ll .detail__actions button { background: #fff; color: var(--ll-ink); box-shadow: inset 0 0 0 1px var(--ll-line); }
+    body.ll .detail__actions a.is-primary { background: var(--ll-forest); color: #f6f3ec; box-shadow: none; }
+    body.ll .detail__h { color: var(--ll-bamboo-dark); }
+    body.ll .detail__tag { background: #fff; border-color: var(--ll-line); }
+    body.ll .detail__note { border-left-color: var(--ll-bamboo); }
+    body.ll .detail__review { border-top-color: var(--ll-line); }
+
+    /* ── Story maps (look=locallane): the card row, filter chips, list and pop-up card in the same light paper look ── */
+    body.ll { font-family: var(--ll-sans); }
+    body.ll .card { background: var(--ll-card); color: var(--ll-ink); border-color: var(--ll-line); box-shadow: 0 6px 18px rgba(31,37,34,0.14); }
+    body.ll .card:hover { border-color: rgba(31,37,34,0.2); }
+    body.ll .card.is-active { border-color: var(--ll-bamboo); box-shadow: 0 0 0 1.5px var(--ll-bamboo), 0 6px 18px rgba(31,37,34,0.16); }
+    body.ll .card__img, body.ll .card__ph { background: #ece6da; }
+    body.ll .card__name { font-family: var(--ll-serif); font-weight: 700; font-size: 16px; }
+    body.ll .card__rating { color: var(--ll-ink); }
+    body.ll .stars { color: rgba(31,37,34,0.18); }
+    body.ll .stars__fill { color: var(--ll-bamboo); }
+    body.ll .card__count, body.ll .card__sub { color: var(--ll-quiet); }
+    body.ll .card__sub b { color: var(--ll-forest); }
+    body.ll .card__note { color: var(--ll-ink); }
+    body.ll .cards { scrollbar-color: rgba(31,37,34,0.25) transparent; }
+    body.ll .filters__pill { background: rgba(251,250,246,0.92); border-color: var(--ll-line); box-shadow: 0 4px 16px rgba(31,37,34,0.14); }
+    body.ll .fbtn { color: var(--ll-ink); }
+    body.ll .fbtn:hover { background: var(--ll-tint); }
+    body.ll .fbtn.is-on { color: #fff; }
+    body.ll .fbtn--all.is-on { background: var(--ll-forest); color: #f6f3ec; }
+    body.ll .fbtn--top.is-on { background: var(--ll-bamboo); color: #fff; }
+    body.ll .filters__empty { background: rgba(251,250,246,0.92); color: var(--ll-ink); }
+    @media (max-width: 640px) {
+      body.ll .filters__pill { background: transparent; box-shadow: none; }
+      body.ll .fbtn { background: rgba(251,250,246,0.95); color: var(--ll-ink); border-color: var(--ll-line); box-shadow: 0 2px 8px rgba(31,37,34,0.14); }
+      body.ll .fbtn.is-on, body.ll .fbtn--all.is-on, body.ll .fbtn--top.is-on { background: var(--ll-forest); color: #f6f3ec; }
+      body.ll .fbtn.is-on svg, body.ll .fbtn--top.is-on svg { stroke: #f6f3ec; }
+    }
+    body.ll .lsheet__panel { background: rgba(246,243,236,0.97); color: var(--ll-ink); box-shadow: 0 -10px 30px rgba(31,37,34,0.2); }
+    body.ll .lsheet__title { font-family: var(--ll-serif); font-weight: 700; }
+    body.ll .lsheet__close { background: var(--ll-tint); color: var(--ll-forest); }
+    body.ll .lcard { background: var(--ll-card); color: var(--ll-ink); border-color: var(--ll-line); }
+    body.ll .lcard:active { background: #fff; }
+    body.ll .lcard__img { background: #ece6da; }
+    body.ll .lcard__name { font-family: var(--ll-serif); font-weight: 700; }
+    body.ll .lcard__addr, body.ll .lcard__meta { color: var(--ll-quiet); }
+    body.ll .lcard__rating { color: var(--ll-bamboo-dark); }
+    body.ll .pop__name { font-family: var(--ll-serif); font-weight: 700; }
+    body.ll .pop__links a.is-primary { background: var(--ll-forest); color: #f6f3ec; }
+    body.ll .pop__links button.is-save.is-saved { background: var(--ll-forest); }
+    body.ll .maptool { background: var(--ll-card); color: var(--ll-forest); box-shadow: 0 4px 16px rgba(31,37,34,0.18); }
   </style>
 </head>
 <body>
@@ -593,9 +634,14 @@
       // the "Back to story" button the page puts along the bottom.
       var STORY_MODE = /(^|[?&])mode=story(&|$)/.test(location.search);
       if (STORY_MODE) document.body.classList.add('story-mode');
-      // LocalLane's walk map (style=mansfield): no photo cards along the bottom -- the page's stop list has the details
-      if (/(^|[?&])style=mansfield(&|$)/.test(location.search)) {
-        document.body.classList.add('no-cards');
+      // LocalLane's look (body.ll): its walk map (style=mansfield) and the maps in its stories (look=locallane,
+      // unless the writer picked the dark map). Only the walk map drops the photo cards along the bottom --
+      // its page's stop list has the details; a story's map keeps them.
+      var WALK_MAP = /(^|[?&])style=mansfield(&|$)/.test(location.search);
+      var LL_LOOK = WALK_MAP || (/(^|[?&])look=locallane(&|$)/.test(location.search) && !/(^|[?&])style=dark(&|$)/.test(location.search));
+      if (WALK_MAP) document.body.classList.add('no-cards');
+      if (LL_LOOK) {
+        document.body.classList.add('ll');
         var llFonts = document.createElement('link');   // LocalLane's type: Source Serif 4 for names, IBM Plex Sans for the rest
         llFonts.rel = 'stylesheet';
         llFonts.href = 'https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap';
@@ -1149,7 +1195,7 @@
         colorRoadLabels: '#6E7570', colorPlaceLabels: '#4A524C', colorPointOfInterestLabels: '#8A6A3C', colorAdminBoundaries: '#C9C2B4',
         densityPointOfInterestLabels: 2
       };
-      if (document.body.classList.contains('no-cards')) {
+      if (document.body.classList.contains('ll')) {
         map.on('style.load', function () {
           var imports = (map.getStyle() && map.getStyle().imports) || [];
           var base = imports.filter(function (i) { return /mapbox\/standard/.test(String(i.url || '')); })[0] || imports[0];

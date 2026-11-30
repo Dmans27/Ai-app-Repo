@@ -1917,6 +1917,10 @@ def _snow_zones():
 def _render(title, places, open_url, req, cards_min_zoom=None, extra=None):
     style_key = req.args.get("style", "light")
     style = STYLES.get(style_key, STYLES["light"])
+    # LocalLane's stories (?look=locallane): a light or streets map becomes the walking style (Mapbox
+    # Standard), which embed_map.html recolours to Matcha Paper -- the same map as the app. Dark stays dark.
+    if req.args.get("look") == "locallane" and style_key in ("light", "streets"):
+        style = STYLES["mansfield"]
     payload = {
         "token": os.environ.get("MAPBOX_TOKEN") or "",
         "style": style,
