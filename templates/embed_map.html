@@ -103,6 +103,13 @@
     .detail__inner { max-width: 760px; margin: 0 auto; padding-bottom: 28px; }
     .detail__gallery { position: relative; height: clamp(170px, 36vh, 330px); background: #d9ddda; overflow: hidden; }
     .detail__gallery[hidden] { display: none; }
+    /* Google's photo credit ("Photo: name · Google Maps"), top-left of the gallery and the viewer (clear of the dots). */
+    .pop__credit { position: absolute; left: 8px; top: 8px; z-index: 3; max-width: calc(100% - 16px); padding: 2px 7px;
+      border-radius: 6px; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 10.5px; line-height: 1.5;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
+    .pop__credit[hidden] { display: none; }
+    .pop__credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .viewer .pop__credit { top: 14px; left: 14px; max-width: calc(100% - 90px); font-size: 11.5px; }
     .detail__dots { position: absolute; left: 0; right: 0; bottom: 10px; z-index: 2; pointer-events: none; }
     .detail__body { padding: 16px 18px 0; display: flex; flex-direction: column; gap: 14px; }
     .detail__name { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.2; }
@@ -708,9 +715,9 @@
       // requested once open() is called, and the next one as you swipe, so a
       // map with many places doesn't download every photo up front. A picture
       // that can't load is dropped rather than left as a blank slide.
-      function wireCarousel(urls, slides, prev, next, dots, imgClass) {
+      function wireCarousel(urls, slides, prev, next, dots, imgClass, credits, creditEl) {
         var opened = false;
-        var live = urls.map(function (u) {
+        var live = urls.map(function (u, n) {
           var img = document.createElement('img');
           img.className = imgClass;
           img.alt = '';
@@ -719,7 +726,7 @@
           dot.className = 'pop__dot';
           slides.appendChild(img);
           dots.appendChild(dot);
-          var item = { img: img, dot: dot, url: u };
+          var item = { img: img, dot: dot, url: u, credit: (credits && credits[n]) || null };
           img.addEventListener('error', function () {
             img.remove();
             dot.remove();
@@ -741,6 +748,7 @@
           prev.hidden = next.hidden = dots.hidden = !multi;
           var at = index();
           live.forEach(function (x, i) { x.dot.classList.toggle('is-on', i === at); });
+          if (creditEl) paintCredit(creditEl, live[at] && live[at].credit);
           load(at);
           load(at + 1);
         }
@@ -758,6 +766,41 @@
         }, { passive: true });
         refresh();
         return { open: function () { opened = true; slides.scrollLeft = 0; refresh(); } };
+      }
+
+      // Google asks for its photo credits wherever its photos are shown.
+      function paintCredit(el, c) {
+        el.innerHTML = '';
+        el.hidden = !c;
+        if (!c) return;
+        el.appendChild(document.createTextNode('Photo: '));
+        if (c.byUrl) addLink(el, c.by || 'Google user', c.byUrl);
+        else el.appendChild(document.createTextNode(c.by || 'Google user'));
+        el.appendChild(document.createTextNode(' \u00b7 Google Maps'));
+      }
+      function photoCredits(place) {
+        return (place.photoCredits && place.photos && place.photoCredits.length === place.photos.length) ? place.photoCredits : null;
+      }
+      // The detail answer carries the exact pictures (and their credits): use them from now on.
+      function takeDetailPhotos(place, d) {
+        if (!d || !Array.isArray(d.photos)) return false;
+        var urls = d.photos.map(function (p) { return p && p.url; }).filter(Boolean);
+        var had = !!photoCredits(place);
+        var same = urls.map(bigUrl).join('|') === (place.photos || []).map(bigUrl).join('|');
+        place.photos = urls;
+        place.photo = urls[0] || place.photo;
+        place.photoCredits = d.photos.filter(function (p) { return p && p.url; })
+          .map(function (p) { return p.google ? { by: p.by || '', byUrl: p.byUrl || '' } : null; });
+        return !same || (!had && !!photoCredits(place));
+      }
+      // The listing's gallery and the viewer ask for the large size of each picture (same link the detail answer uses).
+      function bigUrl(u) {
+        try {
+          var x = new URL(u, location.href);
+          if (x.origin !== location.origin || x.pathname.indexOf('/embed/') !== 0) return u;
+          var n = x.searchParams.get('i') || '0';
+          return x.pathname + '?i=' + encodeURIComponent(n) + '&w=1200';
+        } catch (e) { return u; }
       }
 
       function photoUrls(place) {
@@ -890,7 +933,7 @@
 
       function buildGallery(place) {
         detailGallery.innerHTML = '';
-        var urls = photoUrls(place);
+        var urls = photoUrls(place).map(bigUrl);
         detailGallery.hidden = !urls.length;
         if (!urls.length) return;
         var slides = document.createElement('div');
@@ -901,7 +944,11 @@
         var dots = document.createElement('div');
         dots.className = 'pop__dots detail__dots';
         detailGallery.appendChild(dots);
-        wireCarousel(urls, slides, prev, next, dots, 'pop__slide').open();
+        var credit = document.createElement('div');
+        credit.className = 'pop__credit';
+        credit.hidden = true;
+        detailGallery.appendChild(credit);
+        wireCarousel(urls, slides, prev, next, dots, 'pop__slide', photoCredits(place), credit).open();
       }
 
       // ---- Photos viewer ---------------------------------------------------
@@ -916,7 +963,7 @@
         viewerTimer = setTimeout(function () { viewerEl.hidden = true; viewerEl.innerHTML = ''; tellPanel(); }, 260);
       }
       function openViewer(place) {
-        var urls = photoUrls(place);
+        var urls = photoUrls(place).map(bigUrl);
         if (!urls.length) return;
         clearTimeout(viewerTimer);
         viewerEl.innerHTML = '';
@@ -933,7 +980,11 @@
         close.setAttribute('aria-label', 'Close photos');
         close.addEventListener('click', closeViewer);
         viewerEl._slides = slides;
-        wireCarousel(urls, slides, prev, next, dots, 'viewer__slide').open();
+        var credit = document.createElement('div');
+        credit.className = 'pop__credit';
+        credit.hidden = true;
+        viewerEl.appendChild(credit);
+        wireCarousel(urls, slides, prev, next, dots, 'viewer__slide', photoCredits(place), credit).open();
         viewerEl.hidden = false;
         tellPanel();
         void viewerEl.offsetHeight;
@@ -1067,7 +1118,12 @@
         fetch(place.detailUrl || ('/embed/place/' + encodeURIComponent(place.id)), { credentials: 'same-origin' })   // directory listings carry their own
           .then(function (r) { return r.ok ? r.json() : null; })
           .catch(function () { return null; })
-          .then(function (d) { if (currentDetail === place) renderDetail(place, d, false); });
+          .then(function (d) {
+            if (currentDetail !== place) return;
+            var fresh = takeDetailPhotos(place, d);
+            if (fresh) buildGallery(place);   // the exact pictures, with their credits
+            renderDetail(place, d, false);
+          });
       }
 
       var map = new mapboxgl.Map({

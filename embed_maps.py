@@ -126,8 +126,8 @@ def _safe_http(url):
     return url if url.lower().startswith(("http://", "https://")) else ""
 
 
-_LISTING_COLS = ("slug, COALESCE(NULLIF(photo_url, ''), NULLIF(card_image_url, '')) AS photo_url, "
-                 "photo_urls_json, google_rating, google_rating_count")
+_LISTING_COLS = ("id AS listing_row_id, slug, COALESCE(NULLIF(photo_url, ''), NULLIF(card_image_url, '')) AS photo_url, "
+                 "photo_urls_json, google_rating, google_rating_count, place_id AS listing_place_id")
 
 MAX_PHOTOS = 6  # pictures per place in the pop-up carousel
 
@@ -197,6 +197,8 @@ def _places_json(places, query_one):
             continue
         listing = _listing_info(place, query_one)
         stored_photos = _stored_photos(place.photo_url, listing)
+        n_photos = _photo_count(stored_photos, getattr(place, "place_id", None)
+                                or (listing.get("listing_place_id") if listing else None), findable=True)
         out.append({
             "id": place.id,
             "name": place.name or "",
@@ -210,9 +212,9 @@ def _places_json(places, query_one):
             "rating": _rating(listing["google_rating"]) if listing else None,
             "ratingCount": _count(listing.get("google_rating_count")) if listing else None,
             # Never the stored links themselves: they can contain an API key.
-            "photo": url_for("embed_place_photo", saved_place_id=place.id) if stored_photos else None,
+            "photo": url_for("embed_place_photo", saved_place_id=place.id) if n_photos else None,
             "photos": [url_for("embed_place_photo", saved_place_id=place.id, i=n)
-                       for n in range(len(stored_photos))],
+                       for n in range(n_photos)],
         })
         if len(out) >= MAX_PLACES:
             break
@@ -223,6 +225,7 @@ def _places_json(places, query_one):
 
 _PHOTO_FETCH_HOSTS = {"maps.googleapis.com", "places.googleapis.com"}
 _PHOTO_IMAGE_SUFFIXES = (".googleusercontent.com", ".ggpht.com")
+_OWN_IMAGE_HOSTS = {"res.cloudinary.com"}   # your own uploads
 _PHOTO_TTL = 6 * 3600       # remember a resolved picture for 6 hours
 _MISS_TTL = 10 * 60         # remember "no picture" for 10 minutes
 _PHOTO_CACHE_MAX = 1000
@@ -242,7 +245,7 @@ def _public_photo_url(stored):
     host = (parts.hostname or "").lower()
     if parts.scheme != "https":
         return None
-    if _is_image_host(host):
+    if _is_image_host(host) or host in _OWN_IMAGE_HOSTS:
         return stored if "key=" not in parts.query.lower() else None
     if host not in _PHOTO_FETCH_HOSTS:
         return None  # only ever call Google, never an address someone typed in
@@ -264,6 +267,209 @@ def _public_photo_url(stored):
             and _is_image_host(target.hostname) and "key=" not in target.query.lower()):
         return location
     return None
+
+
+# ---- Live Google photos ------------------------------------------------------
+# Every place with a Google place id shows Google's business photos, fetched live
+# (Google's terms don't allow keeping copies -- only the place id is stored).
+# Order: your own uploads first, then Google's, up to MAX_PHOTOS.
+#   * Which photos a place has: Place Details with only the "photos" field
+#     (Place Details Essentials IDs Only -- free). Remembered for 6 hours.
+#   * Each picture shown: one Place Photos call (Place Details Photos SKU:
+#     1,000 free a month, then about $7 per 1,000). The key-free image address
+#     it returns is remembered for 6 hours, and browsers keep the redirect too.
+#   * GOOGLE_PHOTO_DAILY_CAP (default 2000) stops new Place Photos calls for the
+#     rest of the day (UTC); pictures already resolved keep showing.
+#   * A listing or saved place with no Google id gets one looked up the first
+#     time its photo is asked for (Text Search, only accepted within 250 m of the
+#     pin; counts against GOOGLE_DAILY_CAP) and the id is saved on the row.
+# The photo credits Google asks for come back in the detail JSON ("photos").
+_GPHOTO_NAME = re.compile(r"^places/[A-Za-z0-9_-]{10,200}/photos/[A-Za-z0-9_-]{10,1200}$")
+_GPHOTO_LIST_TTL = 6 * 3600
+_GPHOTO_LIST_MAX = 2000
+_gphoto_lists = {}          # Google place id -> (expires, [{"g": photo name, "by": author, "byUrl": link}] or None)
+_gphoto_calls = {"day": "", "n": 0}
+_PLACE_ID_MATCH_M = 250
+_found_ids = {}             # ("L", listing id) / ("P", saved place id) -> (expires, Google place id or "")
+PHOTO_WIDTHS = (500, 1200)  # small (pins, cards, stop lists) and large (the listing's gallery and viewer)
+
+
+def _gphoto_budget_ok():
+    try:
+        cap = int(os.environ.get("GOOGLE_PHOTO_DAILY_CAP") or 2000)
+    except ValueError:
+        cap = 2000
+    today = datetime.utcnow().strftime("%Y-%m-%d")
+    with _google_lock:
+        if _gphoto_calls["day"] != today:
+            _gphoto_calls.update(day=today, n=0)
+        if _gphoto_calls["n"] >= cap:
+            return False
+        _gphoto_calls["n"] += 1
+        return True
+
+
+def _own_photos(stored):
+    """The stored pictures that are yours (uploads), not old Google links."""
+    out = []
+    for url in stored:
+        host = (urlparse(url).hostname or "").lower()
+        if host not in _PHOTO_FETCH_HOSTS and not _is_image_host(host):
+            out.append(url)
+    return out
+
+
+def _google_photo_refs(place_id):
+    """Google's photos for one place, as [{"g", "by", "byUrl"}] (at most
+    MAX_PHOTOS), [] if it has none, or None if Google couldn't be asked."""
+    key = _google_key()
+    if not key or not place_id or not _GOOGLE_PLACE_ID.match(place_id):
+        return None
+    now = time.time()
+    hit = _gphoto_lists.get(place_id)
+    if hit and hit[0] > now:
+        return hit[1]
+    refs = None
+    try:
+        reply = requests.get(f"{_google_base()}/places/{place_id}", timeout=6,
+                             headers={"X-Goog-Api-Key": key, "X-Goog-FieldMask": "photos"})
+        if reply.status_code == 200:
+            refs = []
+            for photo in (reply.json() or {}).get("photos") or []:
+                name = str(photo.get("name") or "")
+                if not _GPHOTO_NAME.match(name):
+                    continue
+                author = (photo.get("authorAttributions") or [{}])[0] or {}
+                refs.append({"g": name, "by": " ".join(str(author.get("displayName") or "").split())[:60],
+                             "byUrl": _safe_http(author.get("uri"))})
+                if len(refs) >= MAX_PHOTOS:
+                    break
+        else:
+            print(f"[google] photo list said {reply.status_code}: {reply.text[:200]}", flush=True)
+    except (requests.RequestException, ValueError) as exc:
+        print(f"[google] photo list failed: {exc}", flush=True)
+        refs = None
+    if len(_gphoto_lists) >= _GPHOTO_LIST_MAX:
+        _gphoto_lists.clear()
+    _gphoto_lists[place_id] = (now + (_GPHOTO_LIST_TTL if refs is not None else _MISS_TTL), refs)
+    return refs
+
+
+def _google_photo_uri(name, width):
+    """The key-free image address for one Google photo, or None (over the
+    daily cap, or Google said no). One paid Place Photos call."""
+    key = _google_key()
+    if not key or not _GPHOTO_NAME.match(name or "") or not _gphoto_budget_ok():
+        return None
+    try:
+        reply = requests.get(f"{_google_base()}/{name}/media", timeout=6, headers={"X-Goog-Api-Key": key},
+                             params={"maxWidthPx": int(width), "skipHttpRedirect": "true"})
+        uri = (reply.json() or {}).get("photoUri") if reply.status_code == 200 else None
+    except (requests.RequestException, ValueError):
+        uri = None
+    parts = urlparse(uri or "")
+    if parts.scheme == "https" and _is_image_host(parts.hostname) and "key=" not in parts.query.lower():
+        return uri
+    return None
+
+
+def _meters(lat1, lng1, lat2, lng2):
+    from math import radians, sin, cos, asin, sqrt
+    a = sin(radians(lat2 - lat1) / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(radians(lng2 - lng1) / 2) ** 2
+    return 12742000 * asin(sqrt(a))
+
+
+def _find_place_id(cache_key, name, address, lat, lng, save=None):
+    """Google's id for a place that has none yet: a text search for its name
+    and address near its pin, accepted only if Google's place is within
+    _PLACE_ID_MATCH_M of the pin (so a namesake elsewhere never lends its
+    photos). `save(place_id)` stores it on the row. Returns the id or ""."""
+    now = time.time()
+    hit = _found_ids.get(cache_key)
+    if hit and hit[0] > now:
+        return hit[1]
+    found = ""
+    key = _google_key()
+    try:
+        lat, lng = float(lat), float(lng)
+    except (TypeError, ValueError):
+        lat = lng = None
+    text = " ".join(f"{name or ''} {(address or '').split(',')[0]}".split())[:200]
+    if key and name and lat is not None and _google_budget_ok():
+        body = {"textQuery": text, "pageSize": 3,
+                "locationBias": {"circle": {"center": {"latitude": lat, "longitude": lng}, "radius": 300.0}}}
+        try:
+            reply = requests.post(f"{_google_base()}/places:searchText", json=body, timeout=8,
+                                  headers={"X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id,places.location"})
+            for p in (reply.json() or {}).get("places") or [] if reply.status_code == 200 else []:
+                spot = p.get("location") or {}
+                pid = str(p.get("id") or "")
+                if (_GOOGLE_PLACE_ID.match(pid) and spot.get("latitude") is not None
+                        and _meters(lat, lng, spot["latitude"], spot.get("longitude", 0)) <= _PLACE_ID_MATCH_M):
+                    found = pid
+                    break
+        except (requests.RequestException, ValueError):
+            return ""   # try again next time
+    if found and save:
+        try:
+            save(found)
+        except Exception as exc:  # noqa: BLE001 -- the photo still shows; the id is found again later
+            print(f"[google] couldn't save place id: {exc}", flush=True)
+    if len(_found_ids) >= _GPHOTO_LIST_MAX:
+        _found_ids.clear()
+    _found_ids[cache_key] = (now + (7 * 86400 if found else 86400), found)
+    return found
+
+
+def _photo_slots(stored, place_id):
+    """A place's pictures in carousel order. With a Google id: your uploads,
+    then Google's live photos. Without one (or if Google can't be asked, or
+    has no photos): the stored links, as before."""
+    refs = _google_photo_refs(place_id) if place_id else None
+    if not refs:
+        return list(stored)
+    return (_own_photos(stored) + refs)[:MAX_PHOTOS]
+
+
+def _photo_count(stored, place_id, findable=False):
+    """How many picture links to put in a map's JSON without asking Google:
+    the exact number if this place's photos are already known, otherwise
+    MAX_PHOTOS for a place Google may have photos of (the carousel drops
+    any that don't load, and the detail panel brings the exact list)."""
+    if place_id:
+        hit = _gphoto_lists.get(place_id)
+        if hit and hit[0] > time.time() and hit[1] is not None:
+            return min(MAX_PHOTOS, len(_own_photos(stored)) + len(hit[1])) if hit[1] else len(stored)
+        return MAX_PHOTOS
+    if not stored and findable and _google_key():
+        return 1   # a place with no Google id yet: one try finds it
+    return len(stored)
+
+
+def _slot_url(slot, width):
+    """The image address for one picture slot (a stored link or a Google photo)."""
+    if isinstance(slot, dict):
+        return _google_photo_uri(slot["g"], width)
+    return _public_photo_url(slot)
+
+
+def _photo_width(value):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return PHOTO_WIDTHS[0]
+    return PHOTO_WIDTHS[-1] if value >= PHOTO_WIDTHS[-1] else PHOTO_WIDTHS[0]
+
+
+def _photo_list(slots, url_for_slot):
+    """The detail panel's pictures, with the credit Google asks for."""
+    out = []
+    for n, slot in enumerate(slots):
+        item = {"url": url_for_slot(n)}
+        if isinstance(slot, dict):
+            item.update(by=slot["by"], byUrl=slot["byUrl"], google=True)
+        out.append(item)
+    return out
 
 
 # ---- Full-size "Show listing" panel ----------------------------------------
@@ -469,6 +675,7 @@ def _card_payload(listing):
     an id of "L<listing id>" (so a saved card can never be mistaken for a saved
     pin that happens to have the same number) and its own picture/detail links."""
     photos = _stored_photos("", listing)
+    n_photos = _photo_count(photos, listing.get("place_id"), findable=True)
     slug = listing["slug"]
     lat, lng = listing.get("latitude"), listing.get("longitude")
     return {
@@ -483,8 +690,8 @@ def _card_payload(listing):
         "listing": slug,
         "rating": _rating(listing.get("google_rating")),
         "ratingCount": _count(listing.get("google_rating_count")),
-        "photo": url_for("embed_listing_photo", slug=slug) if photos else None,
-        "photos": [url_for("embed_listing_photo", slug=slug, i=n) for n in range(len(photos))],
+        "photo": url_for("embed_listing_photo", slug=slug) if n_photos else None,
+        "photos": [url_for("embed_listing_photo", slug=slug, i=n) for n in range(n_photos)],
         "detailUrl": url_for("embed_card_detail", slug=slug),
         "book": None,
         "video": None,
@@ -1207,37 +1414,80 @@ def register_embed_routes(app, SavedList, query_one):
                        url_for("user_public_map", user_id=row["user_id"]), request,
                        cards_min_zoom=CITY_CARDS_MIN_ZOOM)
 
-    @app.get("/embed/photo/<int:saved_place_id>")
-    def embed_place_photo(saved_place_id):
-        number = request.args.get("i", 0, type=int)  # which of the place's pictures
-        if number < 0 or number >= MAX_PHOTOS:
-            abort(404)
-        now = time.time()
-        cache_key = (saved_place_id, number)
-        hit = _photo_cache.get(cache_key)
-        if hit and hit[0] > now:
-            target = hit[1]
-        else:
-            # Only places that sit in a PUBLIC list are ever served.
-            row = query_one(
-                "SELECT p.photo_url AS photo_url, p.listing_id AS listing_id, "
-                "p.place_id AS place_id, p.name AS name "
-                "FROM saved_place p JOIN saved_list l ON l.id = p.saved_list_id "
-                "WHERE p.id = :id AND l.is_public LIMIT 1",
-                {"id": saved_place_id})
-            if not row:
-                abort(404)
-            listing = _listing_info(type("P", (), dict(row))(), query_one)
-            photos = _stored_photos(row["photo_url"], listing)
-            target = _public_photo_url(photos[number]) if number < len(photos) else None
-            if len(_photo_cache) >= _PHOTO_CACHE_MAX:
-                _photo_cache.clear()
-            _photo_cache[cache_key] = (now + (_PHOTO_TTL if target else _MISS_TTL), target)
+    def _save_place_id(table, row_id):
+        """Store a Google id found for a row that had none (never overwrites one)."""
+        def save(place_id):
+            with _engine(app).begin() as conn:
+                conn.execute(sql_text(f"UPDATE {table} SET place_id = :pid "
+                                      "WHERE id = :id AND (place_id IS NULL OR place_id = '')"),
+                             {"pid": place_id, "id": row_id})
+        return save
+
+    def _saved_place_slots(row):
+        """The pictures of a saved place (a row from saved_place)."""
+        listing = _listing_info(type("P", (), dict(row))(), query_one)
+        stored = _stored_photos(row["photo_url"], listing)
+        place_id = row["place_id"] or (listing.get("listing_place_id") if listing else None)
+        if not place_id:
+            if listing and listing.get("listing_row_id"):
+                place_id = _find_place_id(("L", listing["listing_row_id"]), row["name"], row["address"],
+                                          row["latitude"], row["longitude"],
+                                          _save_place_id("listings", listing["listing_row_id"]))
+            else:
+                place_id = _find_place_id(("P", row["id"]), row["name"], row["address"],
+                                          row["latitude"], row["longitude"],
+                                          _save_place_id("saved_place", row["id"]))
+        return _photo_slots(stored, place_id)
+
+    def _listing_slots(listing):
+        """The pictures of a directory listing (a row with _CARD_COLS)."""
+        stored = _stored_photos("", listing)
+        place_id = listing.get("place_id")
+        if not place_id:
+            place_id = _find_place_id(("L", listing["id"]), listing.get("name"), listing.get("address"),
+                                      listing.get("latitude"), listing.get("longitude"),
+                                      _save_place_id("listings", listing["id"]))
+        return _photo_slots(stored, place_id)
+
+    _SAVED_PLACE_SQL = ("SELECT p.id AS id, p.photo_url AS photo_url, p.listing_id AS listing_id, "
+                        "p.place_id AS place_id, p.name AS name, p.address AS address, "
+                        "p.latitude AS latitude, p.longitude AS longitude "
+                        "FROM saved_place p JOIN saved_list l ON l.id = p.saved_list_id "
+                        "WHERE p.id = :id AND l.is_public LIMIT 1")
+
+    def _photo_reply(target):
         if not target:
             abort(404)
         reply = redirect(target, code=302)
         reply.headers["Cache-Control"] = "public, max-age=21600"
         return reply
+
+    def _cached_target(cache_key, slots_fn, number, width):
+        now = time.time()
+        hit = _photo_cache.get(cache_key)
+        if hit and hit[0] > now:
+            return hit[1]
+        slots = slots_fn()
+        target = _slot_url(slots[number], width) if number < len(slots) else None
+        if len(_photo_cache) >= _PHOTO_CACHE_MAX:
+            _photo_cache.clear()
+        _photo_cache[cache_key] = (now + (_PHOTO_TTL if target else _MISS_TTL), target)
+        return target
+
+    @app.get("/embed/photo/<int:saved_place_id>")
+    def embed_place_photo(saved_place_id):
+        number = request.args.get("i", 0, type=int)  # which of the place's pictures
+        if number < 0 or number >= MAX_PHOTOS:
+            abort(404)
+        width = _photo_width(request.args.get("w"))
+
+        def slots():
+            # Only places that sit in a PUBLIC list are ever served.
+            row = query_one(_SAVED_PLACE_SQL, {"id": saved_place_id})
+            if not row:
+                abort(404)
+            return _saved_place_slots(row)
+        return _photo_reply(_cached_target((saved_place_id, number, width), slots, number, width))
 
     @app.get("/embed/place/<int:saved_place_id>")
     def embed_place_detail(saved_place_id):
@@ -1250,7 +1500,12 @@ def register_embed_routes(app, SavedList, query_one):
             {"id": saved_place_id})
         if not row:
             abort(404)
-        reply = jsonify(_place_detail(dict(row), query_one))
+        detail = _place_detail(dict(row), query_one)
+        photo_row = query_one(_SAVED_PLACE_SQL, {"id": saved_place_id})
+        detail["photos"] = _photo_list(
+            _saved_place_slots(photo_row) if photo_row else [],
+            lambda n: url_for("embed_place_photo", saved_place_id=saved_place_id, i=n, w=PHOTO_WIDTHS[-1]))
+        reply = jsonify(detail)
         reply.headers["Cache-Control"] = "public, max-age=60"
         return reply
 
@@ -1298,25 +1553,14 @@ def register_embed_routes(app, SavedList, query_one):
         number = request.args.get("i", 0, type=int)
         if number < 0 or number >= MAX_PHOTOS:
             abort(404)
-        now = time.time()
-        cache_key = (f"listing:{slug}", number)
-        hit = _photo_cache.get(cache_key)
-        if hit and hit[0] > now:
-            target = hit[1]
-        else:
+        width = _photo_width(request.args.get("w"))
+
+        def slots():
             listing = _card_listing(query_one, slug)
             if not listing:
                 abort(404)
-            photos = _stored_photos("", listing)
-            target = _public_photo_url(photos[number]) if number < len(photos) else None
-            if len(_photo_cache) >= _PHOTO_CACHE_MAX:
-                _photo_cache.clear()
-            _photo_cache[cache_key] = (now + (_PHOTO_TTL if target else _MISS_TTL), target)
-        if not target:
-            abort(404)
-        reply = redirect(target, code=302)
-        reply.headers["Cache-Control"] = "public, max-age=21600"
-        return reply
+            return _listing_slots(listing)
+        return _photo_reply(_cached_target((f"listing:{slug}", number, width), slots, number, width))
 
     @app.get("/embed/card-detail/<slug>")
     def embed_card_detail(slug):
@@ -1326,7 +1570,11 @@ def register_embed_routes(app, SavedList, query_one):
         row = {"name": listing.get("name"), "address": listing.get("address"),
                "website": listing.get("website"), "listing_id": listing["id"],
                "place_id": listing.get("place_id")}
-        reply = jsonify(_place_detail(row, query_one))
+        detail = _place_detail(row, query_one)
+        detail["photos"] = _photo_list(
+            _listing_slots(listing),
+            lambda n: url_for("embed_listing_photo", slug=slug, i=n, w=PHOTO_WIDTHS[-1]))
+        reply = jsonify(detail)
         reply.headers["Cache-Control"] = "public, max-age=60"
         return reply
 
