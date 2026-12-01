@@ -1150,7 +1150,7 @@
         detailBack.textContent = fromList ? '\u2190 Back to listing' : '\u2190 Back to map';
         currentDetail = place;
         buildGallery(place);
-        renderDetail(place, null, place.id !== undefined && place.id !== null);
+        renderDetail(place, null, (place.id !== undefined && place.id !== null) || !!place.detailUrl);
         clearTimeout(closeTimer);
         detailEl.hidden = false;
         tellPanel();
@@ -1160,7 +1160,7 @@
         void detailEl.offsetHeight;                    // so the slide-up starts from the bottom
         detailEl.classList.add('is-open');
         detailBack.focus({ preventScroll: true });
-        if (place.id === undefined || place.id === null) return;
+        if ((place.id === undefined || place.id === null) && !place.detailUrl) return;
         fetch(place.detailUrl || ('/embed/place/' + encodeURIComponent(place.id)), { credentials: 'same-origin' })   // directory listings carry their own
           .then(function (r) { return r.ok ? r.json() : null; })
           .catch(function () { return null; })
@@ -1723,6 +1723,30 @@
         map.flyTo({ center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), 15), duration: 1200, essential: true });
         var marker = markers.filter(function (m) { return m._place === place; })[0];
         if (marker) map.once('moveend', function () { if (!marker.getPopup().isOpen()) marker.togglePopup(); });
+      });
+
+      // ---- Show one listing's panel (asked by the page around the map) -------
+      // LocalLane's "My places" list has a View button: the place's full listing (photos,
+      // hours, Directions...) opens here exactly as when its pin is tapped, even if it isn't
+      // one of this map's pins. Directory listings only, by slug; the page may name the back button.
+      window.addEventListener('message', function (e) {
+        if (e.source !== window.parent || window.parent === window || !e.data || e.data.type !== 'mansfield:show-listing') return;
+        var slug = String(e.data.listing || '');
+        if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$/.test(slug)) return;
+        var lat = Number(e.data.lat), lng = Number(e.data.lng);
+        var place = places.filter(function (p) { return p.listing === slug; })[0] || {
+          name: String(e.data.name || '').slice(0, 120), category: String(e.data.category || '').slice(0, 60),
+          lat: isFinite(lat) ? lat : null, lng: isFinite(lng) ? lng : null, listing: slug,
+          photo: '/embed/listing-photo/' + encodeURIComponent(slug),
+          photos: ['/embed/listing-photo/' + encodeURIComponent(slug) + '?i=0'],
+          detailUrl: '/embed/card-detail/' + encodeURIComponent(slug)
+        };
+        if (!place.detailUrl && place.id === undefined) place.detailUrl = '/embed/card-detail/' + encodeURIComponent(slug);
+        if (!viewerEl.hidden) closeViewer();
+        if (openPopup) openPopup.remove();
+        openDetail(place);
+        var back = String(e.data.back || '').slice(0, 30);
+        if (back) detailBack.textContent = '\u2190 ' + back;
       });
 
       // ---- Route: numbered stops (a travel map story) -----------------------
