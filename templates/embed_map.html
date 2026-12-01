@@ -46,6 +46,20 @@
     .pop__slide { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: center; display: block; }
     .pop__scrim { position: absolute; inset: 0; pointer-events: none;
       background: linear-gradient(180deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 38%, rgba(0,0,0,0.88) 100%); }
+    /* Peanut-free: a crossed-out peanut. A small forest badge on the pin's corner, a label on cards,
+       and a box on the listing with the curator's note (set in /admin/my-place). */
+    .mk__dot .mk__pf { position: absolute; top: -5px; right: -7px; width: 19px; height: 19px; border-radius: 50%; background: #2f5e3a;
+      box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; }
+    .mk__dot .mk__pf svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    .pf { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; max-width: 100%; padding: 3px 10px 3px 5px; border-radius: 999px;
+      background: #e6efe3; color: #2f5e3a; font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+    .pf svg { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .pf--pop { position: absolute; top: 42px; left: 10px; z-index: 2; background: rgba(255,255,255,0.94); }
+    .detail__pf { padding: 12px 14px; border-radius: 14px; background: #eef5ea; border: 1px solid rgba(47,94,58,0.22); color: #1f2522; }
+    .detail__pf-head { display: flex; align-items: center; gap: 8px; color: #2f5e3a; font-size: 15.5px; }
+    .detail__pf-head svg { width: 24px; height: 24px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .detail__pf-note { margin: 6px 0 0; font-size: 14px; line-height: 1.5; }
+    .detail__pf-warn { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #5e6a63; }
     .pop__cat { position: absolute; top: 10px; left: 10px; z-index: 2; max-width: calc(100% - 64px); padding: 4px 10px; border-radius: 999px;
       background: rgba(0,0,0,0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; font-size: 11.5px; font-weight: 700;
       text-transform: capitalize; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -721,8 +735,20 @@
         hotels: '<path d="M3.5 18.5V6"/><path d="M3.5 14h17v4.5"/><path d="M20.5 14v-2.5a3 3 0 0 0-3-3H11V14"/><circle cx="7.3" cy="11" r="1.8"/>',
         sights: '<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.3"/>',
         other: '<path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
-        top: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>'
+        top: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+        // Peanut-free: a peanut, crossed out (in a ring for labels and the filter; bare on the small pin badge)
+        peanut: '<circle cx="12" cy="12" r="10.3"/><g transform="rotate(45 12 12) translate(12 12) scale(0.68) translate(-12 -12)" stroke-width="2.79"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/><path d="M10.3 6.2l3.4 1.6M10.3 8.4l3.4 1.6M10.3 14l3.4 1.6M10.3 16.2l3.4 1.6" stroke-width="1.06"/></g><path d="M4.8 4.8l14.4 14.4"/>',
+        peanutSmall: '<g transform="rotate(45 12 12) translate(12 12) scale(0.86) translate(-12 -12)" stroke-width="3.02"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/></g><path d="M4.8 4.8l14.4 14.4"/>'
       };
+      // The peanut-free label: the curator ate peanut-free here (see the listing for their note).
+      function peanutTag(parent, cls, text) {
+        var t = document.createElement('span');
+        t.className = 'pf ' + (cls || '');
+        t.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.peanut + '</svg>';   // fixed icon, never place data
+        addText(t, 'span', '', text || 'Peanut-free');
+        parent.appendChild(t);
+        return t;
+      }
 
       function markerEl(place) {
         var g = groupOf(place.category);
@@ -732,6 +758,11 @@
         el.setAttribute('role', 'button');
         el.setAttribute('aria-label', place.name);
         el.innerHTML = '<span class="mk__dot"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[g] + '</svg></span>';   // fixed icons only, never place data
+        if (place.peanut) {   // peanut-free: a small badge on the pin's corner
+          el.classList.add('mk--pf');
+          el.setAttribute('aria-label', place.name + ' (peanut-free options)');
+          el.querySelector('.mk__dot').insertAdjacentHTML('beforeend', '<span class="mk__pf" aria-hidden="true"><svg viewBox="0 0 24 24">' + ICONS.peanutSmall + '</svg></span>');
+        }
         return el;
       }
 
@@ -921,6 +952,7 @@
         scrim.className = 'pop__scrim';
         box.appendChild(scrim);
         if (place.category) addText(box, 'div', 'pop__cat', place.category.replace(/_/g, ' '));
+        if (place.peanut) peanutTag(box, 'pf--pop', 'Peanut-free');
         var prev = navButton(box, 'pop__nav--prev', '‹', 'Previous photo');
         var next = navButton(box, 'pop__nav--next', '›', 'Next photo');
 
@@ -1074,6 +1106,23 @@
         var today = d.todayHours ? d.todayHours.replace(/^[^:]+:\s*/, '') : '';
         if (today && !(d.openNow === false && /^closed$/i.test(today.trim()))) addText(meta, 'span', '', today);   // not "Closed now · Closed"
         if (meta.children.length) detailBody.appendChild(meta);
+        // Peanut-free: the curator's own experience, with when, and the reminder that kitchens change.
+        if (d.peanut || (place.peanut && !d.peanut && loading)) {
+          var pfBox = document.createElement('div');
+          pfBox.className = 'detail__pf';
+          var pfHead = document.createElement('div');
+          pfHead.className = 'detail__pf-head';
+          pfHead.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.peanut + '</svg>';
+          addText(pfHead, 'strong', '', 'Peanut-free options');
+          pfBox.appendChild(pfHead);
+          if (d.peanut) {
+            var who = (d.curator || 'Danny') + ' ate peanut-free here' + (d.peanut.checked ? ' (' + d.peanut.checked + ')' : '') + (d.peanut.note ? ': ' : '.');
+            var line = addText(pfBox, 'p', 'detail__pf-note', who);
+            if (d.peanut.note) line.appendChild(document.createTextNode(d.peanut.note));
+          }
+          addText(pfBox, 'p', 'detail__pf-warn', 'Always tell staff about your allergy. Menus and kitchens can change.');
+          detailBody.appendChild(pfBox);
+        }
 
         var actions = document.createElement('div');
         actions.className = 'detail__actions';
@@ -1290,6 +1339,7 @@
         var info = document.createElement('div');
         info.className = 'card__info';
         addText(info, 'div', 'card__name', place.name);
+        if (place.peanut) peanutTag(info, 'pf--card', 'Peanut-free options');
         var r = Number(place.rating);
         if (place.rating !== null && place.rating !== undefined && place.rating !== '' && r > 0) {
           var row = document.createElement('div');
@@ -1500,8 +1550,10 @@
       var filterEl = document.getElementById('filters');
       var picked = {};          // group key -> true; nothing picked means every group
       var topRated = false;
+      var peanutOnly = false;   // the Peanut-free chip: only places to eat with the badge (sights etc. stay)
 
       function passes(place) {
+        if (peanutOnly && !place.peanut && EAT.indexOf(groupOf(place.category)) >= 0) return false;
         var any = false;
         for (var k in picked) { if (picked[k]) { any = true; break; } }
         if (any && !picked[groupOf(place.category)]) return false;
@@ -1525,6 +1577,9 @@
       }
       var rated = places.filter(function (p) { return Number(p.rating) >= TOP_RATED; }).length;
       var offerTopRated = rated >= 2 && rated < places.length;
+      var EAT = ['food', 'coffee', 'bars', 'wine', 'rooftops'];
+      var peanutCount = places.filter(function (p) { return p.peanut; }).length;
+      var offerPeanut = peanutCount >= 1 && places.length >= 2;
 
 
       var pill = document.createElement('div');
@@ -1550,7 +1605,8 @@
       function paintChips() {
         var any = Object.keys(picked).some(function (k) { return picked[k]; });
         chips.forEach(function (c) {
-          var on = c.key === 'all' ? (!any && !topRated) : c.key === 'top' ? topRated : !!picked[c.key];
+          var on = c.key === 'all' ? (!any && !topRated && !peanutOnly) : c.key === 'top' ? topRated :
+                   c.key === 'peanut' ? peanutOnly : !!picked[c.key];
           c.el.classList.toggle('is-on', on);
           c.el.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
@@ -1581,10 +1637,15 @@
         }
       }
 
-      if (places.length >= 3 && (present.length >= 2 || offerTopRated)) {
+      if ((places.length >= 3 && (present.length >= 2 || offerTopRated)) || offerPeanut) {
         chips.push({ key: 'all', el: chip('All places', { icon: 'all', short: 'All', count: places.length, onClick: function () {
-          picked = {}; topRated = false; applyFilters(true);
+          picked = {}; topRated = false; peanutOnly = false; applyFilters(true);
         } }) });
+        if (offerPeanut) {   // right after All, so a walker with an allergy finds it first
+          chips.push({ key: 'peanut', el: chip('Peanut-free options', { icon: 'peanut', short: 'Peanut-free', color: '#2f5e3a', count: peanutCount, onClick: function () {
+            peanutOnly = !peanutOnly; applyFilters(true);
+          } }) });
+        }
         if (present.length >= 2) {
           present.forEach(function (g) {
             chips.push({ key: g, el: chip(GROUPS[g].label, { icon: g, color: GROUPS[g].color, count: counts[g], onClick: function () {
@@ -1654,6 +1715,7 @@
         }
         if (place.category) addText(meta, 'span', 'lcard__cat', place.category.replace(/_/g, ' '));
         if (meta.children.length) info.appendChild(meta);
+        if (place.peanut) peanutTag(info, 'pf--card', 'Peanut-free options');
         card.appendChild(info);
         card.addEventListener('click', function () { openDetail(place, true); });
         return card;
@@ -1714,7 +1776,7 @@
                     places.filter(function (p) { return name && (p.name || '').toLowerCase() === name; })[0];
         window.parent.postMessage({ type: 'mansfield:focused', found: !!place }, e.origin || '*');
         if (!place) return;
-        if (!passes(place)) { picked = {}; topRated = false; applyFilters(false); }
+        if (!passes(place)) { picked = {}; topRated = false; peanutOnly = false; applyFilters(false); }
         if (!viewerEl.hidden) closeViewer();
         if (!detailEl.hidden) closeDetail();
         if (lsheet.classList.contains('is-open')) closeList();
@@ -2364,7 +2426,7 @@
             stops: stops.map(function (p) {
               var g = groupOf(p.category);
               return { listing: p.listing || '', name: p.name || '', category: p.category || '', group: g, color: GROUPS[g].color,
-                       address: p.address || '', lat: p.lat, lng: p.lng };
+                       address: p.address || '', lat: p.lat, lng: p.lng, peanut: !!p.peanut };
             }) }, routeOrigin);
           // Navigate: start following the walker straight away (asks for location once).
           if (e.data.navigate && route && !walk) setTimeout(startWalk, 400);

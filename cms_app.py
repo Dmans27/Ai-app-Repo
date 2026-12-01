@@ -5069,6 +5069,14 @@ def listing_data(slug):
     
 
     
+
+def _peanut_month(value):
+    """ "2026-11-24" -> "Nov 2026" for the peanut-free badge ("" when unknown)."""
+    try:
+        return datetime.strptime(str(value or "")[:7], "%Y-%m").strftime("%b %Y")
+    except ValueError:
+        return ""
+
 @app.get("/listing/<slug>")
 def listing_page(slug):
     listing = query_one(
@@ -5190,6 +5198,8 @@ def listing_page(slug):
         rating_summary=rating_summary,
         default_list_id=default_list_id,
         donation_progress_percent=donation_progress_percent,
+        curator_name=(os.environ.get("CURATOR_NAME") or "Danny").strip()[:40] or "Danny",
+        peanut_month=_peanut_month(listing.get("peanut_checked")),
         mapbox_token=os.environ.get("MAPBOX_TOKEN"),
         mapbox_style_url=os.environ.get(
             "MAPBOX_STYLE_URL",

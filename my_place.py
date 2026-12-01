@@ -27,6 +27,7 @@ import math
 import os
 import re
 import secrets
+from datetime import datetime
 from functools import wraps
 from urllib.parse import parse_qs, unquote_plus, urlparse
 
@@ -38,6 +39,7 @@ from sqlalchemy import text as sql_text
 MAX_PHOTOS = 10
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
 MAX_TAKE = 600
+MAX_PEANUT_NOTE = 300
 TAG_IDEAS = ["great for working", "quiet", "outdoor seating", "good for groups", "date spot",
              "open Sundays", "late night", "budget", "worth the wait", "local favourite"]
 _MAPS_HOSTS = re.compile(r"^(maps\.app\.goo\.gl|goo\.gl|(www\.)?google\.[a-z.]{2,8}|maps\.google\.[a-z.]{2,8})$")
@@ -233,8 +235,11 @@ def register_my_place(app, engine, cloudinary_uploader):
             return conn.execute(sql_text(sql), params)
 
     # The new columns (Postgres adds them once; on SQLite, used in tests, each is tried on its own).
+    # peanut_*: "I ate peanut-free here" -- the curator's own experience (shown as a peanut-free badge
+    # on maps, walks and listing pages, with the note and the month it was checked).
     for col, kind in (("my_rating", "DOUBLE PRECISION"), ("my_take", "TEXT"), ("my_tags", "TEXT"),
-                      ("source", "TEXT"), ("my_updated_at", "TIMESTAMP")):
+                      ("source", "TEXT"), ("my_updated_at", "TIMESTAMP"),
+                      ("peanut_free", "INTEGER"), ("peanut_note", "TEXT"), ("peanut_checked", "TEXT")):
         try:
             with engine.begin() as conn:
                 if engine.dialect.name == "postgresql":
@@ -249,7 +254,8 @@ def register_my_place(app, engine, cloudinary_uploader):
     def existing_for(place_id):
         if not place_id:
             return None
-        return one("SELECT id, slug, name, my_rating, my_take, my_tags, photo_url, photo_urls_json, status "
+        return one("SELECT id, slug, name, my_rating, my_take, my_tags, photo_url, photo_urls_json, status, "
+                   "peanut_free, peanut_note, peanut_checked "
                    "FROM listings WHERE place_id = :p LIMIT 1", {"p": place_id})
 
     def free_slug(name, city, address):
@@ -265,7 +271,8 @@ def register_my_place(app, engine, cloudinary_uploader):
         edit = None
         if request.args.get("edit", "").isdigit():
             edit = one("SELECT id, slug, name, category, address, city, state, phone, website, latitude, longitude, "
-                       "place_id, my_rating, my_take, my_tags, status, photo_url, photo_urls_json "
+                       "place_id, my_rating, my_take, my_tags, status, photo_url, photo_urls_json, "
+                       "peanut_free, peanut_note, peanut_checked "
                        "FROM listings WHERE id = :id", {"id": int(request.args["edit"])})
             if edit:
                 edit["photos"] = _gallery(edit)[:12]
@@ -300,6 +307,8 @@ def register_my_place(app, engine, cloudinary_uploader):
             f["existing"] = None if not ex else {
                 "id": ex["id"], "slug": ex["slug"], "my_rating": ex.get("my_rating"),
                 "my_take": ex.get("my_take") or "", "my_tags": ex.get("my_tags") or "",
+                "peanut_free": bool(ex.get("peanut_free")), "peanut_note": ex.get("peanut_note") or "",
+                "peanut_checked": ex.get("peanut_checked") or "",
                 "photos": len(_gallery(ex)), "status": ex.get("status")}
         if not found:
             return jsonify(ok=False, error="Google found nothing for that. Try adding the street or city.")
@@ -326,6 +335,12 @@ def register_my_place(app, engine, cloudinary_uploader):
         take = str(f.get("my_take") or "").strip()[:MAX_TAKE]
         tags = ", ".join(t for t in (_clean(x, 40) for x in (f.get("my_tags") or "").split(",")) if t)[:400]
         status = "draft" if f.get("status") == "draft" else "published"
+        # Peanut-free: only from the curator's own visit. The month it was checked is shown with the badge.
+        peanut = 1 if f.get("peanut_free") == "1" else 0
+        peanut_note = str(f.get("peanut_note") or "").strip()[:MAX_PEANUT_NOTE] if peanut else ""
+        checked = str(f.get("peanut_checked") or "").strip()
+        peanut_checked = (checked if re.match(r"^\d{4}-\d{2}(-\d{2})?$", checked) else
+                          datetime.utcnow().strftime("%Y-%m-%d")) if peanut else None
 
         files = [p for p in request.files.getlist("photos") if p and p.filename][:MAX_PHOTOS]
         uploaded = []
@@ -358,6 +373,7 @@ def register_my_place(app, engine, cloudinary_uploader):
             "state": _clean(f.get("state"), 40), "phone": _clean(f.get("phone"), 40),
             "website": _clean(f.get("website"), 400),
             "my_rating": rating, "my_take": take, "my_tags": tags, "status": status,
+            "peanut_free": peanut, "peanut_note": peanut_note, "peanut_checked": peanut_checked,
         }
         if row:
             photos = _gallery(row)
@@ -387,10 +403,12 @@ def register_my_place(app, engine, cloudinary_uploader):
                           g_count=int(f["google_count"]) if (f.get("google_count") or "").isdigit() else None)
             run("INSERT INTO listings (name, slug, category, address, city, state, phone, website, latitude, longitude, "
                 "place_id, photo_url, card_image_url, photo_urls_json, google_rating, google_rating_count, "
-                "my_rating, my_take, my_tags, status, featured, source, my_updated_at, created_at, updated_at) "
+                "my_rating, my_take, my_tags, status, peanut_free, peanut_note, peanut_checked, "
+                "featured, source, my_updated_at, created_at, updated_at) "
                 "VALUES (:name, :slug, :category, :address, :city, :state, :phone, :website, :lat, :lng, "
                 ":place_id, :photo, :photo, :gallery, :g_rating, :g_count, "
-                ":my_rating, :my_take, :my_tags, :status, 0, 'mine', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                ":my_rating, :my_take, :my_tags, :status, :peanut_free, :peanut_note, :peanut_checked, "
+                "0, 'mine', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                 params)
             listing_id = (one("SELECT id FROM listings WHERE slug = :s", {"s": slug}) or {}).get("id")
         return jsonify(ok=True, id=listing_id, slug=slug, photos=len(uploaded), status=status,

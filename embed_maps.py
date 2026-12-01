@@ -127,7 +127,7 @@ def _safe_http(url):
 
 
 _LISTING_COLS = ("id AS listing_row_id, slug, COALESCE(NULLIF(photo_url, ''), NULLIF(card_image_url, '')) AS photo_url, "
-                 "photo_urls_json, google_rating, google_rating_count, place_id AS listing_place_id")
+                 "photo_urls_json, google_rating, google_rating_count, place_id AS listing_place_id, peanut_free")
 
 MAX_PHOTOS = 6  # pictures per place in the pop-up carousel
 
@@ -211,6 +211,7 @@ def _places_json(places, query_one):
             "listing": listing["slug"] if listing else None,
             "rating": _rating(listing["google_rating"]) if listing else None,
             "ratingCount": _count(listing.get("google_rating_count")) if listing else None,
+            "peanut": bool(listing.get("peanut_free")) if listing else False,
             # Never the stored links themselves: they can contain an API key.
             "photo": url_for("embed_place_photo", saved_place_id=place.id) if n_photos else None,
             "photos": [url_for("embed_place_photo", saved_place_id=place.id, i=n)
@@ -475,7 +476,8 @@ def _photo_list(slots, url_for_slot):
 # ---- Full-size "Show listing" panel ----------------------------------------
 
 _DETAIL_COLS = ("id AS listing_row_id, slug, phone, website, address, description, "
-                "google_rating, google_rating_count, place_id AS listing_place_id, my_rating, my_take, my_tags")
+                "google_rating, google_rating_count, place_id AS listing_place_id, my_rating, my_take, my_tags, "
+                "peanut_free, peanut_note, peanut_checked")
 _GOOGLE_PLACE_ID = re.compile(r"^[A-Za-z0-9_-]{10,200}$")
 _GOOGLE_FIELDS = ",".join([
     "formattedAddress", "internationalPhoneNumber", "websiteUri", "googleMapsUri",
@@ -593,7 +595,18 @@ def _place_detail(row, query_one, now=None):
         "myRating": _rating(listing.get("my_rating")),
         "myTake": (listing.get("my_take") or "").strip()[:600],
         "myTags": [t.strip() for t in (listing.get("my_tags") or "").split(",") if t.strip()][:10],
+        # The curator ate peanut-free here: the badge, their note and the month they checked.
+        "peanut": {"note": (listing.get("peanut_note") or "").strip()[:300],
+                   "checked": _month(listing.get("peanut_checked"))} if listing.get("peanut_free") else None,
     }
+
+
+def _month(value):
+    """ "2026-11-24" -> "Nov 2026" (or "" when unknown)."""
+    try:
+        return datetime.strptime(str(value or "")[:7], "%Y-%m").strftime("%b %Y")
+    except ValueError:
+        return ""
 
 
 def _site_reviews(query_one, listing_id):
@@ -617,7 +630,7 @@ CARD_STYLES = ("photo", "wide", "full", "strip")
 _SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$")
 _CARD_COLS = ("id, slug, name, category, address, website, latitude, longitude, place_id, "
               "COALESCE(NULLIF(photo_url, ''), NULLIF(card_image_url, '')) AS photo_url, "
-              "photo_urls_json, google_rating, google_rating_count")
+              "photo_urls_json, google_rating, google_rating_count, peanut_free")
 
 
 def _card_listing(query_one, slug):
@@ -690,6 +703,7 @@ def _card_payload(listing):
         "listing": slug,
         "rating": _rating(listing.get("google_rating")),
         "ratingCount": _count(listing.get("google_rating_count")),
+        "peanut": bool(listing.get("peanut_free")),
         "photo": url_for("embed_listing_photo", slug=slug) if n_photos else None,
         "photos": [url_for("embed_listing_photo", slug=slug, i=n) for n in range(n_photos)],
         "detailUrl": url_for("embed_card_detail", slug=slug),
@@ -998,6 +1012,7 @@ def _fetch_walk(points):
 
 # The same groups as the map's filter bar (templates/embed_map.html groupOf).
 PLACE_GROUPS = ("food", "coffee", "bars", "wine", "rooftops", "shops", "hotels", "sights", "other")
+EAT_GROUPS = {"food", "coffee", "bars", "wine", "rooftops"}   # where a peanut allergy matters
 _HOTEL = re.compile(r"hotel|hostel|lodging|guest ?house|apartment|resort|\binn\b")
 _SIGHT = re.compile(r"museum|gallery|sight|attraction|landmark|monument|palace|church|cathedral|castle|park|tourist")
 
@@ -1651,9 +1666,12 @@ def register_embed_routes(app, SavedList, query_one):
         words = [w for w in re.split(r"[^\w']+", str(request.args.get("q") or "").lower()) if len(w) > 2][:8]
         min_rating = _float_arg("min_rating", 0, 5) or 0
         limit = int(_float_arg("limit", 1, NEAR_MAX_RESULTS) or 30)
+        # ?peanut=1 (a walker with a peanut allergy): places to eat or drink only when the curator
+        # ate peanut-free there; sights, shops and the rest are unaffected.
+        peanut_only = request.args.get("peanut") == "1"
 
         sql = ("SELECT id, slug, name, category, city, address, description, latitude, longitude, "
-               "google_rating, google_rating_count, my_rating, my_take, my_tags FROM listings WHERE status = 'published' "
+               "google_rating, google_rating_count, my_rating, my_take, my_tags, peanut_free FROM listings WHERE status = 'published' "
                "AND latitude IS NOT NULL AND longitude IS NOT NULL AND slug IS NOT NULL")
         params = {}
         if center:
@@ -1679,6 +1697,8 @@ def register_embed_routes(app, SavedList, query_one):
             group = place_group(r.get("category"))
             if groups and group not in groups:
                 continue
+            if peanut_only and group in EAT_GROUPS and not r.get("peanut_free"):
+                continue
             rating = _rating(r.get("google_rating"))
             if min_rating and not (rating and rating >= min_rating):
                 continue
@@ -1696,6 +1716,7 @@ def register_embed_routes(app, SavedList, query_one):
                 "myRating": _rating(r.get("my_rating")),
                 "myTake": " ".join(str(r.get("my_take") or "").split())[:300],
                 "myTags": " ".join(str(r.get("my_tags") or "").split())[:200],
+                "peanut": bool(r.get("peanut_free")),
                 "matched": matched, "distance": round(dist) if dist is not None else None,
             })
         out.sort(key=lambda p: (-p["matched"], p["distance"] if p["distance"] is not None else 0,
@@ -1718,14 +1739,14 @@ def register_embed_routes(app, SavedList, query_one):
                 continue
             seen.add(slug)
             try:
-                r = query_one("SELECT id, slug, name, category, address, city, latitude, longitude FROM listings "
+                r = query_one("SELECT id, slug, name, category, address, city, latitude, longitude, peanut_free FROM listings "
                               "WHERE slug = :slug AND status = 'published' LIMIT 1", {"slug": slug})
             except Exception:
                 r = None
             if r and r.get("latitude") is not None and r.get("longitude") is not None:
                 out.append({"id": r.get("id"), "slug": r["slug"], "name": r.get("name") or "", "category": r.get("category") or "",
                             "address": r.get("address") or "", "city": r.get("city") or "",
-                            "lat": float(r["latitude"]), "lng": float(r["longitude"])})
+                            "lat": float(r["latitude"]), "lng": float(r["longitude"]), "peanut": bool(r.get("peanut_free"))})
         reply = jsonify(places=out)
         reply.headers["Cache-Control"] = "no-store"
         return reply

@@ -65,6 +65,10 @@
     .list li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px; }
     .list li:first-child { border-top: 0; }
     [hidden] { display: none !important; }
+    .pf-check { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 16px; }
+    .pf-check input { width: 22px; height: 22px; accent-color: var(--accent); }
+    #pf-more textarea { min-height: 80px; margin-top: 10px; }
+    #pf-more input[type=date] { display: block; margin-top: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; }
   </style>
 </head>
 <body>
@@ -161,6 +165,19 @@
       <div class="tags" id="tag-ideas">{% for t in tag_ideas %}<button type="button">{{ t }}</button>{% endfor %}</div>
     </section>
 
+    <!-- 5. Allergies: peanut-free, from your own visit -->
+    <section class="card">
+      <h2>Peanut-free</h2>
+      <label class="pf-check"><input type="checkbox" name="peanut_free" id="peanut_free" value="1" {% if edit and edit.peanut_free %}checked{% endif %}>
+        <span>I ate peanut-free here</span></label>
+      <p class="muted" style="margin:6px 0 0">Shows a peanut-free badge on the map, in walks and on the listing, with your note and when you checked. Readers are always reminded to tell staff about their allergy.</p>
+      <div id="pf-more" {% if not (edit and edit.peanut_free) %}hidden{% endif %}>
+        <textarea name="peanut_note" id="peanut_note" maxlength="300" placeholder="What did you eat? Did the staff know about the allergy? e.g. Had the schnitzel and salad; staff checked with the kitchen.">{{ (edit.peanut_note or '') if edit else '' }}</textarea>
+        <label class="muted" style="display:block;margin-top:8px">When did you eat there?
+          <input type="date" name="peanut_checked" id="peanut_checked" value="{{ (edit.peanut_checked or '') if edit else '' }}"></label>
+      </div>
+    </section>
+
     <section class="card">
       <div class="seg">
         <label><input type="radio" name="status" value="published" {% if not edit or edit.status != 'draft' %}checked{% endif %}><span>Publish now</span></label>
@@ -245,6 +262,10 @@
       if (p.existing.my_rating) setRating(Number(p.existing.my_rating));
       if (p.existing.my_take) { form.elements.my_take.value = p.existing.my_take; countTake(); }
       if (p.existing.my_tags) { form.elements.my_tags.value = p.existing.my_tags; paintTags(); }
+      form.elements.peanut_free.checked = !!p.existing.peanut_free;
+      form.elements.peanut_note.value = p.existing.peanut_note || '';
+      form.elements.peanut_checked.value = p.existing.peanut_checked || '';
+      document.getElementById('pf-more').hidden = !p.existing.peanut_free;
     } else {
       set('listing_id', '');
     }
@@ -252,6 +273,13 @@
     form.hidden = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+  // Peanut-free: the note and date only show once the box is ticked; ticking it fills in today.
+  var pfBox = document.getElementById('peanut_free');
+  pfBox.addEventListener('change', function () {
+    document.getElementById('pf-more').hidden = !pfBox.checked;
+    var d = document.getElementById('peanut_checked');
+    if (pfBox.checked && !d.value) d.value = new Date().toISOString().slice(0, 10);
+  });
   var change = document.getElementById('change');
   if (change) change.addEventListener('click', function () { form.hidden = true; find.hidden = false; q.focus(); });
 

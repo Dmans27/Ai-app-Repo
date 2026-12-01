@@ -800,6 +800,11 @@
       margin-bottom: 14px;
     }
 
+    .listing-pf { margin: 10px 0 14px; padding: 12px 14px; border-radius: 14px; background: #eef5ea; border: 1px solid rgba(47,94,58,0.22); color: #1f2522; }
+    .listing-pf__head { display: flex; align-items: center; gap: 8px; color: #2f5e3a; font-size: 16px; }
+    .listing-pf__head svg { width: 26px; height: 26px; flex: 0 0 auto; }
+    .listing-pf__note { margin: 6px 0 0; font-size: 14.5px; line-height: 1.5; }
+    .listing-pf__warn { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: #5e6a63; }
     .listing-badge {
       display: inline-flex;
       align-items: center;
@@ -1420,6 +1425,18 @@
             </div>
 
             <h1 class="listing-title">{{ listing.name }}</h1>
+
+            {% if listing.peanut_free %}
+              {# The curator ate peanut-free here (set in /admin/my-place): the badge, their note, when, and a reminder. #}
+              <div class="listing-pf">
+                <div class="listing-pf__head">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10.3"/><g transform="rotate(45 12 12) translate(12 12) scale(0.68) translate(-12 -12)" stroke-width="2.79"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/><path d="M10.3 6.2l3.4 1.6M10.3 8.4l3.4 1.6M10.3 14l3.4 1.6M10.3 16.2l3.4 1.6" stroke-width="1.06"/></g><path d="M4.8 4.8l14.4 14.4"/></svg>
+                  <strong>Peanut-free options</strong>
+                </div>
+                <p class="listing-pf__note">{{ curator_name }} ate peanut-free here{% if peanut_month %} ({{ peanut_month }}){% endif %}{% if listing.peanut_note %}: {{ listing.peanut_note }}{% else %}.{% endif %}</p>
+                <p class="listing-pf__warn">Always tell staff about your allergy. Menus and kitchens can change.</p>
+              </div>
+            {% endif %}
 
             <div class="listing-subtitle">
               <span>{{ (listing.category or "Local business")|replace('_', ' ')|title }}</span>

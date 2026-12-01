@@ -22,6 +22,15 @@
     .pop__slide { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: center; display: block; }
     .pop__scrim { position: absolute; inset: 0; pointer-events: none;
       background: linear-gradient(180deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 38%, rgba(0,0,0,0.88) 100%); }
+    .pf { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; max-width: 100%; padding: 3px 10px 3px 5px; border-radius: 999px;
+      background: #e6efe3; color: #2f5e3a; font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+    .pf svg { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .pf--pop { position: absolute; top: 42px; left: 10px; z-index: 2; background: rgba(255,255,255,0.94); }
+    .detail__pf { padding: 12px 14px; border-radius: 14px; background: #eef5ea; border: 1px solid rgba(47,94,58,0.22); color: #1f2522; }
+    .detail__pf-head { display: flex; align-items: center; gap: 8px; color: #2f5e3a; font-size: 15.5px; }
+    .detail__pf-head svg { width: 24px; height: 24px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .detail__pf-note { margin: 6px 0 0; font-size: 14px; line-height: 1.5; }
+    .detail__pf-warn { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #5e6a63; }
     .pop__cat { position: absolute; top: 10px; left: 10px; z-index: 2; max-width: calc(100% - 64px); padding: 4px 10px; border-radius: 999px;
       background: rgba(0,0,0,0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; font-size: 11.5px; font-weight: 700;
       text-transform: capitalize; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -322,6 +331,32 @@
 
       // Popups are built with textContent, never innerHTML, so a place name
       // or note can't inject markup into the page.
+      // Peanut-free (the curator ate peanut-free here): a label, and on the listing their note.
+      var PEANUT_ICON = '<circle cx="12" cy="12" r="10.3"/><g transform="rotate(45 12 12) translate(12 12) scale(0.68) translate(-12 -12)" stroke-width="2.79"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/><path d="M10.3 6.2l3.4 1.6M10.3 8.4l3.4 1.6M10.3 14l3.4 1.6M10.3 16.2l3.4 1.6" stroke-width="1.06"/></g><path d="M4.8 4.8l14.4 14.4"/>';
+      function peanutTag(parent, cls, text) {
+        var t = document.createElement('span');
+        t.className = 'pf ' + (cls || '');
+        t.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + PEANUT_ICON + '</svg>';   // fixed icon, never place data
+        addText(t, 'span', '', text || 'Peanut-free');
+        parent.appendChild(t);
+        return t;
+      }
+      function peanutBox(parent, d) {
+        var box = document.createElement('div');
+        box.className = 'detail__pf';
+        var head = document.createElement('div');
+        head.className = 'detail__pf-head';
+        head.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + PEANUT_ICON + '</svg>';
+        addText(head, 'strong', '', 'Peanut-free options');
+        box.appendChild(head);
+        if (d && d.peanut) {
+          var line = addText(box, 'p', 'detail__pf-note', (d.curator || 'Danny') + ' ate peanut-free here' +
+            (d.peanut.checked ? ' (' + d.peanut.checked + ')' : '') + (d.peanut.note ? ': ' : '.'));
+          if (d.peanut.note) line.appendChild(document.createTextNode(d.peanut.note));
+        }
+        addText(box, 'p', 'detail__pf-warn', 'Always tell staff about your allergy. Menus and kitchens can change.');
+        parent.appendChild(box);
+      }
       function addText(parent, tag, className, text) {
         var el = document.createElement(tag);
         if (className) el.className = className;
@@ -507,6 +542,7 @@
         grab.setAttribute('aria-expanded', 'false');
         addText(grab, 'span', 'pop__grab-bar', '').setAttribute('aria-hidden', 'true');
         if (place.category) addText(box, 'div', 'pop__cat', place.category.replace(/_/g, ' '));
+        if (place.peanut) peanutTag(box, 'pf--pop', 'Peanut-free');
         var prev = navButton(box, 'pop__nav--prev', '‹', 'Previous photo');
         var next = navButton(box, 'pop__nav--next', '›', 'Next photo');
 
@@ -707,6 +743,7 @@
         }
         if (d.todayHours) addText(meta, 'span', '', d.todayHours.replace(/^[^:]+:\s*/, ''));
         if (meta.children.length) detailBody.appendChild(meta);
+        if (d.peanut || (place.peanut && loading)) peanutBox(detailBody, d);
 
         var actions = document.createElement('div');
         actions.className = 'detail__actions';
@@ -971,6 +1008,7 @@
           info.innerHTML = '';
           addText(info, 'h2', 'detail__name', place.name);
           info.appendChild(metaNode(place, d));
+          if (place.peanut || (d && d.peanut)) peanutTag(info, '', 'Peanut-free options');
           var address = (d && d.address) || place.address;
           if (address) addText(info, 'div', 'detail__text', address);
           if (d && d.description) addText(info, 'p', 'detail__text', d.description);
@@ -1004,6 +1042,7 @@
           info.innerHTML = '';
           addText(info, 'h2', 'detail__name', place.name);
           info.appendChild(metaNode(place, d));
+          if (place.peanut || (d && d.peanut)) peanutTag(info, '', 'Peanut-free options');
           info.appendChild(actionsNode(place, d));
         }
         draw(null);
