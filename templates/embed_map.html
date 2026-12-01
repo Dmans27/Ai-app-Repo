@@ -60,6 +60,15 @@
     .detail__pf-head svg { width: 24px; height: 24px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
     .detail__pf-note { margin: 6px 0 0; font-size: 14px; line-height: 1.5; }
     .detail__pf-warn { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #5e6a63; }
+    .detail__pf--none { background: transparent; border-style: dashed; border-color: rgba(31,37,34,0.18); padding: 10px 14px; }
+    .detail__pf--none .detail__pf-warn { margin: 0; }
+    .detail__pf-report { display: inline-block; margin: 8px 0 0; padding: 0; border: 0; background: none; color: #2f5e3a; font: inherit;
+      font-size: 13.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .filters__note { flex: 0 0 100%; text-align: center; margin-top: 6px; font-size: 12px; font-weight: 600; color: #2f5e3a;
+      text-shadow: 0 0 6px #fff, 0 0 3px #fff; pointer-events: none; }
+    .filters__note[hidden] { display: none; }
+    .filters { flex-wrap: wrap; }
+    @media (max-width: 640px) { .filters__note { text-align: left; } }
     .pop__cat { position: absolute; top: 10px; left: 10px; z-index: 2; max-width: calc(100% - 64px); padding: 4px 10px; border-radius: 999px;
       background: rgba(0,0,0,0.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; font-size: 11.5px; font-weight: 700;
       text-transform: capitalize; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -740,6 +749,17 @@
         peanut: '<circle cx="12" cy="12" r="10.3"/><g transform="rotate(45 12 12) translate(12 12) scale(0.68) translate(-12 -12)" stroke-width="2.79"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/><path d="M10.3 6.2l3.4 1.6M10.3 8.4l3.4 1.6M10.3 14l3.4 1.6M10.3 16.2l3.4 1.6" stroke-width="1.06"/></g><path d="M4.8 4.8l14.4 14.4"/>',
         peanutSmall: '<g transform="rotate(45 12 12) translate(12 12) scale(0.86) translate(-12 -12)" stroke-width="3.02"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/></g><path d="M4.8 4.8l14.4 14.4"/>'
       };
+      var EAT_GROUPS = ['food', 'coffee', 'bars', 'wine', 'rooftops'];   // where a peanut allergy matters
+      // "I ate peanut-free here": only inside a page that answered hello (LocalLane); the page opens the report form.
+      function peanutReportButton(parent, place, label) {
+        if (!place.listing || !bridge.on || window.parent === window) return null;
+        var b = addText(parent, 'button', 'detail__pf-report', label);
+        b.type = 'button';
+        b.addEventListener('click', function () {
+          window.parent.postMessage({ type: 'mansfield:peanut-report', listing: place.listing, name: place.name || '' }, '*');
+        });
+        return b;
+      }
       // The peanut-free label: the curator ate peanut-free here (see the listing for their note).
       function peanutTag(parent, cls, text) {
         var t = document.createElement('span');
@@ -1106,8 +1126,11 @@
         var today = d.todayHours ? d.todayHours.replace(/^[^:]+:\s*/, '') : '';
         if (today && !(d.openNow === false && /^closed$/i.test(today.trim()))) addText(meta, 'span', '', today);   // not "Closed now · Closed"
         if (meta.children.length) detailBody.appendChild(meta);
-        // Peanut-free: the curator's own experience, with when, and the reminder that kitchens change.
-        if (d.peanut || (place.peanut && !d.peanut && loading)) {
+        // Peanut-free: the curator's own visit and walkers' reports the owner approved, with when, and the
+        // reminder that kitchens change. A place to eat that nobody has checked says so (it isn't a warning).
+        var pfd = d.peanut;
+        var eats = EAT_GROUPS.indexOf(groupOf(place.category)) >= 0;
+        if (pfd || (place.peanut && loading)) {
           var pfBox = document.createElement('div');
           pfBox.className = 'detail__pf';
           var pfHead = document.createElement('div');
@@ -1115,13 +1138,25 @@
           pfHead.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.peanut + '</svg>';
           addText(pfHead, 'strong', '', 'Peanut-free options');
           pfBox.appendChild(pfHead);
-          if (d.peanut) {
-            var who = (d.curator || 'Danny') + ' ate peanut-free here' + (d.peanut.checked ? ' (' + d.peanut.checked + ')' : '') + (d.peanut.note ? ': ' : '.');
-            var line = addText(pfBox, 'p', 'detail__pf-note', who);
-            if (d.peanut.note) line.appendChild(document.createTextNode(d.peanut.note));
+          if (pfd && pfd.curator) {
+            var line = addText(pfBox, 'p', 'detail__pf-note', (d.curator || 'Danny') + ' ate peanut-free here' +
+              (pfd.checked ? ' (' + pfd.checked + ')' : '') + (pfd.note ? ': ' : '.'));
+            if (pfd.note) line.appendChild(document.createTextNode(pfd.note));
+          }
+          if (pfd && pfd.walkers) {
+            var wl = addText(pfBox, 'p', 'detail__pf-note', (pfd.walkers === 1 ? 'A walker' : pfd.walkers + ' walkers') +
+              ' ate peanut-free here' + (pfd.walkersAt ? ' (latest ' + pfd.walkersAt + ')' : '') + (pfd.walkerNote ? ': ' : '.'));
+            if (pfd.walkerNote) wl.appendChild(document.createTextNode('\u201c' + pfd.walkerNote + '\u201d'));
           }
           addText(pfBox, 'p', 'detail__pf-warn', 'Always tell staff about your allergy. Menus and kitchens can change.');
+          peanutReportButton(pfBox, place, 'Ate peanut-free here too? Tell others');
           detailBody.appendChild(pfBox);
+        } else if (eats && !loading) {
+          var none = document.createElement('div');
+          none.className = 'detail__pf detail__pf--none';
+          addText(none, 'p', 'detail__pf-warn', 'Peanut allergy? This place hasn\u2019t been checked for peanut-free options yet.');
+          peanutReportButton(none, place, 'I ate peanut-free here');
+          detailBody.appendChild(none);
         }
 
         var actions = document.createElement('div');
@@ -1602,7 +1637,12 @@
       }
 
       var chips = [];
+      var pfNote = null;
       function paintChips() {
+        if (offerPeanut) {   // with the Peanut-free filter on, say what it means
+          if (!pfNote) { pfNote = addText(filterEl, 'span', 'filters__note', 'Only places Danny or walkers ate peanut-free at. Others haven\u2019t been checked yet.'); }
+          pfNote.hidden = !peanutOnly;
+        }
         var any = Object.keys(picked).some(function (k) { return picked[k]; });
         chips.forEach(function (c) {
           var on = c.key === 'all' ? (!any && !topRated && !peanutOnly) : c.key === 'top' ? topRated :

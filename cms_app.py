@@ -5070,6 +5070,12 @@ def listing_data(slug):
 
     
 
+def _peanut_eats(category):
+    """A place to eat or drink (where "not checked for peanut-free yet" is worth saying)."""
+    from embed_maps import EAT_GROUPS, place_group
+    return place_group(category) in EAT_GROUPS
+
+
 def _peanut_month(value):
     """ "2026-11-24" -> "Nov 2026" for the peanut-free badge ("" when unknown)."""
     try:
@@ -5200,6 +5206,8 @@ def listing_page(slug):
         donation_progress_percent=donation_progress_percent,
         curator_name=(os.environ.get("CURATOR_NAME") or "Danny").strip()[:40] or "Danny",
         peanut_month=_peanut_month(listing.get("peanut_checked")),
+        peanut_walkers_month=_peanut_month(listing.get("peanut_walkers_at")),
+        peanut_eats=_peanut_eats(listing.get("category")),
         mapbox_token=os.environ.get("MAPBOX_TOKEN"),
         mapbox_style_url=os.environ.get(
             "MAPBOX_STYLE_URL",

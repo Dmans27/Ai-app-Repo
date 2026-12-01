@@ -349,10 +349,16 @@
         head.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + PEANUT_ICON + '</svg>';
         addText(head, 'strong', '', 'Peanut-free options');
         box.appendChild(head);
-        if (d && d.peanut) {
+        var pfd = d && d.peanut;
+        if (pfd && pfd.curator) {
           var line = addText(box, 'p', 'detail__pf-note', (d.curator || 'Danny') + ' ate peanut-free here' +
-            (d.peanut.checked ? ' (' + d.peanut.checked + ')' : '') + (d.peanut.note ? ': ' : '.'));
-          if (d.peanut.note) line.appendChild(document.createTextNode(d.peanut.note));
+            (pfd.checked ? ' (' + pfd.checked + ')' : '') + (pfd.note ? ': ' : '.'));
+          if (pfd.note) line.appendChild(document.createTextNode(pfd.note));
+        }
+        if (pfd && pfd.walkers) {
+          var wl = addText(box, 'p', 'detail__pf-note', (pfd.walkers === 1 ? 'A walker' : pfd.walkers + ' walkers') +
+            ' ate peanut-free here' + (pfd.walkersAt ? ' (latest ' + pfd.walkersAt + ')' : '') + (pfd.walkerNote ? ': ' : '.'));
+          if (pfd.walkerNote) wl.appendChild(document.createTextNode('\u201c' + pfd.walkerNote + '\u201d'));
         }
         addText(box, 'p', 'detail__pf-warn', 'Always tell staff about your allergy. Menus and kitchens can change.');
         parent.appendChild(box);

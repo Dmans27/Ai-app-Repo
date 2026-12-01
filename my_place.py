@@ -239,7 +239,9 @@ def register_my_place(app, engine, cloudinary_uploader):
     # on maps, walks and listing pages, with the note and the month it was checked).
     for col, kind in (("my_rating", "DOUBLE PRECISION"), ("my_take", "TEXT"), ("my_tags", "TEXT"),
                       ("source", "TEXT"), ("my_updated_at", "TIMESTAMP"),
-                      ("peanut_free", "INTEGER"), ("peanut_note", "TEXT"), ("peanut_checked", "TEXT")):
+                      ("peanut_free", "INTEGER"), ("peanut_note", "TEXT"), ("peanut_checked", "TEXT"),
+                      # walkers' reports the media site's owner approved (POST /embed/peanut-walkers)
+                      ("peanut_walkers", "INTEGER"), ("peanut_walkers_at", "TEXT"), ("peanut_walker_note", "TEXT")):
         try:
             with engine.begin() as conn:
                 if engine.dialect.name == "postgresql":

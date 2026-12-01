@@ -127,7 +127,8 @@ def _safe_http(url):
 
 
 _LISTING_COLS = ("id AS listing_row_id, slug, COALESCE(NULLIF(photo_url, ''), NULLIF(card_image_url, '')) AS photo_url, "
-                 "photo_urls_json, google_rating, google_rating_count, place_id AS listing_place_id, peanut_free")
+                 "photo_urls_json, google_rating, google_rating_count, place_id AS listing_place_id, "
+                 "(COALESCE(peanut_free, 0) > 0 OR COALESCE(peanut_walkers, 0) > 0) AS peanut_free")
 
 MAX_PHOTOS = 6  # pictures per place in the pop-up carousel
 
@@ -477,7 +478,7 @@ def _photo_list(slots, url_for_slot):
 
 _DETAIL_COLS = ("id AS listing_row_id, slug, phone, website, address, description, "
                 "google_rating, google_rating_count, place_id AS listing_place_id, my_rating, my_take, my_tags, "
-                "peanut_free, peanut_note, peanut_checked")
+                "peanut_free, peanut_note, peanut_checked, peanut_walkers, peanut_walkers_at, peanut_walker_note")
 _GOOGLE_PLACE_ID = re.compile(r"^[A-Za-z0-9_-]{10,200}$")
 _GOOGLE_FIELDS = ",".join([
     "formattedAddress", "internationalPhoneNumber", "websiteUri", "googleMapsUri",
@@ -595,10 +596,23 @@ def _place_detail(row, query_one, now=None):
         "myRating": _rating(listing.get("my_rating")),
         "myTake": (listing.get("my_take") or "").strip()[:600],
         "myTags": [t.strip() for t in (listing.get("my_tags") or "").split(",") if t.strip()][:10],
-        # The curator ate peanut-free here: the badge, their note and the month they checked.
-        "peanut": {"note": (listing.get("peanut_note") or "").strip()[:300],
-                   "checked": _month(listing.get("peanut_checked"))} if listing.get("peanut_free") else None,
+        # Peanut-free: the curator's own visit (note, month) and/or walkers' reports the owner approved.
+        "peanut": _peanut_detail(listing),
     }
+
+
+def _peanut_detail(listing):
+    curator = bool(listing.get("peanut_free"))
+    try:
+        walkers = max(0, int(listing.get("peanut_walkers") or 0))
+    except (TypeError, ValueError):
+        walkers = 0
+    if not curator and not walkers:
+        return None
+    return {"curator": curator, "note": (listing.get("peanut_note") or "").strip()[:300] if curator else "",
+            "checked": _month(listing.get("peanut_checked")) if curator else "",
+            "walkers": walkers, "walkersAt": _month(listing.get("peanut_walkers_at")) if walkers else "",
+            "walkerNote": (listing.get("peanut_walker_note") or "").strip()[:280] if walkers else ""}
 
 
 def _month(value):
@@ -630,7 +644,8 @@ CARD_STYLES = ("photo", "wide", "full", "strip")
 _SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$")
 _CARD_COLS = ("id, slug, name, category, address, website, latitude, longitude, place_id, "
               "COALESCE(NULLIF(photo_url, ''), NULLIF(card_image_url, '')) AS photo_url, "
-              "photo_urls_json, google_rating, google_rating_count, peanut_free")
+              "photo_urls_json, google_rating, google_rating_count, "
+              "(COALESCE(peanut_free, 0) > 0 OR COALESCE(peanut_walkers, 0) > 0) AS peanut_free")
 
 
 def _card_listing(query_one, slug):
@@ -1671,7 +1686,8 @@ def register_embed_routes(app, SavedList, query_one):
         peanut_only = request.args.get("peanut") == "1"
 
         sql = ("SELECT id, slug, name, category, city, address, description, latitude, longitude, "
-               "google_rating, google_rating_count, my_rating, my_take, my_tags, peanut_free FROM listings WHERE status = 'published' "
+               "google_rating, google_rating_count, my_rating, my_take, my_tags, "
+               "(COALESCE(peanut_free, 0) > 0 OR COALESCE(peanut_walkers, 0) > 0) AS peanut_free FROM listings WHERE status = 'published' "
                "AND latitude IS NOT NULL AND longitude IS NOT NULL AND slug IS NOT NULL")
         params = {}
         if center:
@@ -1725,6 +1741,34 @@ def register_embed_routes(app, SavedList, query_one):
         reply.headers["Cache-Control"] = "no-store"
         return reply
 
+    @app.post("/embed/peanut-walkers")
+    def embed_peanut_walkers():
+        """The media site's owner approved (or took back) walkers' peanut-free reports for a listing:
+        {slug, count, last: "YYYY-MM-DD", note}. Walk key only. Sets what the badge says about walkers."""
+        if not _walk_key_ok():
+            return jsonify(error="forbidden"), 403
+        data = request.get_json(silent=True) or {}
+        slug = str(data.get("slug") or "")
+        if not _SLUG.match(slug):
+            return jsonify(error="bad_slug"), 400
+        try:
+            count = max(0, min(100000, int(data.get("count") or 0)))
+        except (TypeError, ValueError):
+            return jsonify(error="bad_count"), 400
+        last = str(data.get("last") or "")[:10]
+        last = last if re.match(r"^\d{4}-\d{2}-\d{2}$", last) else None
+        note = " ".join(str(data.get("note") or "").split())[:280]
+        try:
+            with _engine(app).begin() as conn:
+                done = conn.execute(sql_text(
+                    "UPDATE listings SET peanut_walkers = :n, peanut_walkers_at = :at, peanut_walker_note = :note "
+                    "WHERE slug = :slug"), {"n": count, "at": last if count else None,
+                                            "note": note if count else None, "slug": slug}).rowcount
+        except Exception as exc:  # noqa: BLE001
+            print(f"[peanut-walkers] update failed: {exc}", flush=True)
+            return jsonify(error="unavailable"), 503
+        return (jsonify(ok=True), 200) if done else (jsonify(error="not_found"), 404)
+
     @app.get("/embed/places-by-slug")
     def embed_places_by_slug():
         """Where these listings are, in this order: ?s=slug,slug (the media site checks a walk a
@@ -1739,7 +1783,8 @@ def register_embed_routes(app, SavedList, query_one):
                 continue
             seen.add(slug)
             try:
-                r = query_one("SELECT id, slug, name, category, address, city, latitude, longitude, peanut_free FROM listings "
+                r = query_one("SELECT id, slug, name, category, address, city, latitude, longitude, "
+                              "(COALESCE(peanut_free, 0) > 0 OR COALESCE(peanut_walkers, 0) > 0) AS peanut_free FROM listings "
                               "WHERE slug = :slug AND status = 'published' LIMIT 1", {"slug": slug})
             except Exception:
                 r = None
