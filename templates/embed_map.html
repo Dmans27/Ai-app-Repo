@@ -118,16 +118,31 @@
     .detail.is-open { transform: translateY(0); }
     .detail[hidden] { display: none; }
     /* Half card (LocalLane, a tap on a pin): the listing covers the bottom half of the map, so the pin and the
-       streets around it stay in view. Pull it up (or scroll it) for the whole listing; pull down or tap the map to close. */
-    .detail { transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.25, 1), top 0.32s cubic-bezier(0.22, 0.8, 0.25, 1); }
+       streets around it stay in view. No bar on it: the photo runs to the top with a round close button on it.
+       Swipe up (or scroll) for the whole listing, swipe down or tap the map to close.
+       The whole listing (opened from a half card) gets a pull bar under the status bar and the close button beside it. */
+    .detail { --dtop: env(safe-area-inset-top, 0px);
+      transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.25, 1), top 0.32s cubic-bezier(0.22, 0.8, 0.25, 1); }
+    @media (max-width: 640px) { body.story-mode .detail { --dtop: var(--safe-top, 0px); } }
     .detail.is-half { top: 46%; border-radius: 20px 20px 0 0; overflow: hidden; box-shadow: 0 -12px 32px rgba(0,0,0,0.22); }
-    .detail.is-half .detail__gallery { height: clamp(110px, 18vh, 170px); }
-    .detail__grab { display: none; position: absolute; z-index: 3; top: 0; left: 50%; width: 72px; height: 20px; margin-left: -36px;
-      padding: 0; border: 0; background: none; cursor: pointer; touch-action: none; }
-    .detail__grab::after { content: ""; position: absolute; left: 50%; top: 7px; width: 40px; height: 5px; margin-left: -20px;
-      border-radius: 3px; background: rgba(31,37,34,0.22); }
-    .detail.was-half .detail__grab { display: block; }
-    .detail.was-half .detail__bar { position: relative; padding-top: 20px; touch-action: none; }
+    .detail.is-half .detail__gallery { height: clamp(120px, 20vh, 180px); }
+    .detail.is-half .detail__bar { display: none; }
+    .detail.is-half.no-photo .detail__body { padding-top: 22px; padding-right: 60px; }   /* no photo: keep the name clear of the close button */
+    .detail.was-half .detail__back { display: none; }
+    .detail.was-half:not(.is-half) .detail__bar { position: relative; box-sizing: border-box; height: calc(var(--dtop) + 50px);
+      padding: 0; touch-action: none; }
+    .detail__grab, .detail__x { display: none; }
+    .detail.was-half:not(.is-half) .detail__grab { display: block; position: absolute; z-index: 3; top: calc(var(--dtop) + 8px); left: 50%;
+      width: 88px; height: 34px; margin-left: -44px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: none; }
+    .detail__grab::after { content: ""; position: absolute; left: 50%; top: 14px; width: 40px; height: 5px; margin-left: -20px;
+      border-radius: 3px; background: rgba(31,37,34,0.24); }
+    .detail.was-half .detail__x { display: flex; align-items: center; justify-content: center; position: absolute; z-index: 4;
+      width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; font: inherit; font-size: 20px; line-height: 1; }
+    .detail.is-half .detail__x { top: 10px; right: 10px; background: rgba(20,22,21,0.55); color: #fff;
+      -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
+    .detail.is-half.no-photo .detail__x { background: rgba(31,37,34,0.08); color: #1f2522; box-shadow: none; }
+    .detail.was-half:not(.is-half) .detail__x { top: calc(var(--dtop) + 8px); right: 12px; background: rgba(31,37,34,0.08); color: #1f2522; }
+    body.ll .detail.was-half:not(.is-half) .detail__x { background: var(--ll-tint); color: var(--ll-forest); }
     .detail__scroll { scroll-behavior: smooth; }
     @media (prefers-reduced-motion: reduce) { .detail { transition: none; } .detail__scroll { scroll-behavior: auto; } }
     .detail__bar { flex: 0 0 auto; padding: 10px 12px; border-bottom: 1px solid #e3e6e4; background: #fff; }
@@ -637,7 +652,8 @@
   <div id="cards" class="cards" aria-label="Places in view"></div>
   <div id="filters" class="filters" role="toolbar" aria-label="Filter places"></div>
   <div id="detail" class="detail" role="dialog" aria-modal="true" aria-label="Place details" hidden>
-    <button type="button" class="detail__grab" id="detail-grab" aria-label="Show the whole listing"></button>
+    <button type="button" class="detail__grab" id="detail-grab" aria-label="Show less of the listing"></button>
+    <button type="button" class="detail__x" id="detail-x" aria-label="Close">&times;</button>
     <div class="detail__bar"><button type="button" class="detail__back" id="detail-back">← Back to map</button></div>
     <div class="detail__scroll" id="detail-scroll">
       <div class="detail__inner">
@@ -1033,21 +1049,30 @@
       var detailGrab = document.getElementById('detail-grab');
       function setHalf(on) {
         detailEl.classList.toggle('is-half', on);
-        detailGrab.setAttribute('aria-label', on ? 'Show the whole listing' : 'Show less of the listing');
+        if (on) detailScroll.scrollTop = 0;
       }
-      detailGrab.addEventListener('click', function () { setHalf(!detailEl.classList.contains('is-half')); });
+      detailGrab.addEventListener('click', function () { setHalf(true); });
+      document.getElementById('detail-x').addEventListener('click', closeDetail);
+      // Swipes on a card opened from a pin: up = the whole listing; down from half = close;
+      // down from the whole listing (on its pull bar, or at the top of the page) = back to half.
       (function () {
-        var y0 = null;
+        var y0 = null, x0 = 0, fromBar = false;
         detailEl.addEventListener('touchstart', function (e) {
-          y0 = detailEl.classList.contains('was-half') && e.target.closest('.detail__bar, .detail__grab') ? e.touches[0].clientY : null;
+          y0 = null;
+          if (!detailEl.classList.contains('was-half') || e.touches.length !== 1) return;
+          fromBar = !!e.target.closest('.detail__bar, .detail__grab');
+          if (!fromBar && detailScroll.scrollTop > 0) return;
+          y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
         }, { passive: true });
         detailEl.addEventListener('touchend', function (e) {
           if (y0 === null) return;
-          var dy = e.changedTouches[0].clientY - y0;
+          var dy = e.changedTouches[0].clientY - y0, dx = e.changedTouches[0].clientX - x0;
           y0 = null;
-          if (dy < -30) setHalf(false);                                         // pulled up: the whole listing
-          else if (dy > 40 && detailEl.classList.contains('is-half')) closeDetail();   // pulled down from half: close
-          else if (dy > 40) { detailScroll.scrollTop = 0; setHalf(true); }      // pulled down from full: back to half
+          if (Math.abs(dy) < Math.abs(dx) * 1.5) return;                         // a sideways swipe: the photos
+          var half = detailEl.classList.contains('is-half');
+          if (half && dy < -30) setHalf(false);                                  // up: the whole listing
+          else if (half && dy > 40) closeDetail();                               // down from half: close
+          else if (!half && dy > (fromBar ? 40 : 70)) setHalf(true);             // down from the whole listing: back to half
         });
       })();
       detailScroll.addEventListener('scroll', function () {
@@ -1072,6 +1097,7 @@
         detailGallery.innerHTML = '';
         var urls = photoUrls(place).map(bigUrl);
         detailGallery.hidden = !urls.length;
+        detailEl.classList.toggle('no-photo', !urls.length);   // the half card's close button then sits on the page, not a photo
         if (!urls.length) return;
         var slides = document.createElement('div');
         slides.className = 'pop__slides';
