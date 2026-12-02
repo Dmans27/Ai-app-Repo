@@ -11,6 +11,8 @@ says which words mean each dish (accents and plurals don't matter: "Döner",
          restaurant only counts for doner if it's called "... Kebab")
   query  what to ask Google for
   street a stand / walk-in kind of food: skip pricey sit-down places
+  groups (optional) the map groups this lives in; default ["food"]. A drink like wine
+         says ["wine", "bars"], so a wine walk doesn't fill up with any bar.
 
 To add a dish, add a line. Google's type names:
 https://developers.google.com/maps/documentation/places/web-service/place-types
@@ -91,6 +93,12 @@ DISHES = {
     "tapas": {"words": ["tapas"],
               "types": ["tapas_restaurant"], "maybe": ["spanish_restaurant", "restaurant", "bar"],
               "query": "tapas", "street": False},
+    "wine": {"words": ["wine", "wine bar", "vino", "vinothek", "vinotheque", "enoteca", "heuriger", "heurigen",
+                      "buschenschank", "weinbar", "weinhaus", "weinstube", "weinschenke", "weingut", "winery",
+                      "natural wine", "sommelier", "wine tasting"],
+             "types": ["wine_bar", "winery"], "maybe": ["bar", "restaurant", "lounge_bar", "tapas_restaurant",
+             "italian_restaurant", "french_restaurant", "austrian_restaurant", "cafe"],
+             "query": "wine bar", "street": False, "groups": ["wine", "bars"]},
     "curry": {"words": ["curry", "biryani", "tikka", "masala"],
               "types": ["indian_restaurant", "north_indian_restaurant", "south_indian_restaurant", "pakistani_restaurant",
                         "bangladeshi_restaurant", "sri_lankan_restaurant", "japanese_curry_restaurant"], "maybe": ["thai_restaurant", "restaurant"],
@@ -145,7 +153,7 @@ def find_dish(text):
     if not best:
         return None
     key = best[1]
-    return dict(DISHES[key], key=key, label=key)
+    return dict(DISHES[key], key=key, label=key, groups=DISHES[key].get("groups") or ["food"])
 
 
 def mentions(dish, *texts):

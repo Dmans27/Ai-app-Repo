@@ -1195,7 +1195,7 @@ def google_dish_search(dish, text, lat=None, lng=None, radius=20000, limit=20, r
         out += [p for p in more if p["placeId"] not in have and google_fits(dish, p)]
     for p in out:
         if p["group"] in ("shops", "other"):
-            p["group"] = "food"      # a kebab shop is somewhere to eat, whatever Google calls it
+            p["group"] = dish["groups"][0]      # a kebab shop is somewhere to eat, whatever Google calls it
     return out[:limit]
 
 
@@ -1764,9 +1764,9 @@ def register_embed_routes(app, SavedList, query_one):
                 weak = not strong and mentions(dish, r.get("description"), r.get("my_take"))
                 if strong or weak:
                     if group in ("shops", "other"):
-                        group = "food"
-                elif not groups or group not in groups or group == "food":
-                    continue        # somewhere to eat that doesn't serve the dish (a bar asked for too still counts)
+                        group = dish["groups"][0]
+                elif not groups or group not in groups or group in dish["groups"]:
+                    continue        # the same kind of place without the dish (a bar asked for with a doner still counts)
             elif groups and group not in groups:
                 continue
             if peanut_only and group in EAT_GROUPS and not r.get("peanut_free"):
@@ -1795,7 +1795,8 @@ def register_embed_routes(app, SavedList, query_one):
         out.sort(key=lambda p: (-p["dishFit"], -p["matched"], p["distance"] if p["distance"] is not None else 0,
                                 -(p["rating"] or 0)))
         reply = jsonify(places=out[:limit], center=[center[0], center[1]] if center else None, total=len(out),
-                        dish={"key": dish["key"], "label": dish["label"], "query": dish["query"]} if dish else None)
+                        dish={"key": dish["key"], "label": dish["label"], "query": dish["query"],
+                              "groups": dish["groups"]} if dish else None)
         reply.headers["Cache-Control"] = "no-store"
         return reply
 
