@@ -117,6 +117,17 @@
       transform: translateY(100%); transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.25, 1); will-change: transform; }
     .detail.is-open { transform: translateY(0); }
     .detail[hidden] { display: none; }
+    /* Half card (LocalLane, a tap on a pin): the listing covers the bottom half of the map, so the pin and the
+       streets around it stay in view. Pull it up (or scroll it) for the whole listing; pull down or tap the map to close. */
+    .detail { transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.25, 1), top 0.32s cubic-bezier(0.22, 0.8, 0.25, 1); }
+    .detail.is-half { top: 46%; border-radius: 20px 20px 0 0; overflow: hidden; box-shadow: 0 -12px 32px rgba(0,0,0,0.22); }
+    .detail.is-half .detail__gallery { height: clamp(110px, 18vh, 170px); }
+    .detail__grab { display: none; position: absolute; z-index: 3; top: 0; left: 50%; width: 72px; height: 20px; margin-left: -36px;
+      padding: 0; border: 0; background: none; cursor: pointer; touch-action: none; }
+    .detail__grab::after { content: ""; position: absolute; left: 50%; top: 7px; width: 40px; height: 5px; margin-left: -20px;
+      border-radius: 3px; background: rgba(31,37,34,0.22); }
+    .detail.was-half .detail__grab { display: block; }
+    .detail.was-half .detail__bar { position: relative; padding-top: 20px; touch-action: none; }
     .detail__scroll { scroll-behavior: smooth; }
     @media (prefers-reduced-motion: reduce) { .detail { transition: none; } .detail__scroll { scroll-behavior: auto; } }
     .detail__bar { flex: 0 0 auto; padding: 10px 12px; border-bottom: 1px solid #e3e6e4; background: #fff; }
@@ -626,6 +637,7 @@
   <div id="cards" class="cards" aria-label="Places in view"></div>
   <div id="filters" class="filters" role="toolbar" aria-label="Filter places"></div>
   <div id="detail" class="detail" role="dialog" aria-modal="true" aria-label="Place details" hidden>
+    <button type="button" class="detail__grab" id="detail-grab" aria-label="Show the whole listing"></button>
     <div class="detail__bar"><button type="button" class="detail__back" id="detail-back">← Back to map</button></div>
     <div class="detail__scroll" id="detail-scroll">
       <div class="detail__inner">
@@ -721,6 +733,8 @@
       function groupOf(category) {
         var c = (category || '').toLowerCase();
         if (c.indexOf('coffee') >= 0 || c.indexOf('cafe') >= 0 || c.indexOf('caf\u00e9') >= 0) return 'coffee';
+        // Food places called a "shop", "stand" or "bar" (kebab shop, sushi bar): food. Same list as _FOOD_KIND in embed_maps.py.
+        if (/kebab|kebap|d[o\u00f6]ner|falafel|shawarma|gyro|pizz|burger|sandwich|bagel|donut|doughnut|ice cream|gelat|hot ?dog|w[u\u00fc]rst|noodle|ramen|sushi|taco|burrito|dumpling|snack bar|food court|\bdeli\b|takeaway|take-away|fast food|barbecue|bbq|fish and chips|steak/.test(c)) return 'food';
         if (c.indexOf('bar') >= 0 || c.indexOf('cocktail') >= 0) return 'bars';
         if (c.indexOf('wine') >= 0) return 'wine';
         if (c.indexOf('rooftop') >= 0) return 'rooftops';
@@ -1015,6 +1029,31 @@
       function tellPanel() {
         if (typeof tellPage === 'function') tellPage({ type: 'mansfield:panel', open: !detailEl.hidden || !viewerEl.hidden });
       }
+      // Half card: open over the bottom of the map (a tap on a pin), then the whole listing on a pull up or a scroll.
+      var detailGrab = document.getElementById('detail-grab');
+      function setHalf(on) {
+        detailEl.classList.toggle('is-half', on);
+        detailGrab.setAttribute('aria-label', on ? 'Show the whole listing' : 'Show less of the listing');
+      }
+      detailGrab.addEventListener('click', function () { setHalf(!detailEl.classList.contains('is-half')); });
+      (function () {
+        var y0 = null;
+        detailEl.addEventListener('touchstart', function (e) {
+          y0 = detailEl.classList.contains('was-half') && e.target.closest('.detail__bar, .detail__grab') ? e.touches[0].clientY : null;
+        }, { passive: true });
+        detailEl.addEventListener('touchend', function (e) {
+          if (y0 === null) return;
+          var dy = e.changedTouches[0].clientY - y0;
+          y0 = null;
+          if (dy < -30) setHalf(false);                                         // pulled up: the whole listing
+          else if (dy > 40 && detailEl.classList.contains('is-half')) closeDetail();   // pulled down from half: close
+          else if (dy > 40) { detailScroll.scrollTop = 0; setHalf(true); }      // pulled down from full: back to half
+        });
+      })();
+      detailScroll.addEventListener('scroll', function () {
+        if (detailEl.classList.contains('is-half') && detailScroll.scrollTop > 12) setHalf(false);
+      }, { passive: true });
+
       function closeDetail() {
         closeViewer();
         currentDetail = null;
@@ -1230,8 +1269,10 @@
         if (loading) addText(detailBody, 'p', 'detail__loading', 'Loading more details…');
       }
 
-      function openDetail(place, fromList) {
-        detailBack.textContent = fromList ? '\u2190 Back to listing' : '\u2190 Back to map';
+      function openDetail(place, fromList, half) {
+        detailBack.textContent = half ? '\u2715 Close' : fromList ? '\u2190 Back to listing' : '\u2190 Back to map';
+        detailEl.classList.toggle('was-half', !!half);
+        setHalf(!!half);
         currentDetail = place;
         buildGallery(place);
         renderDetail(place, null, (place.id !== undefined && place.id !== null) || !!place.detailUrl);
@@ -1527,9 +1568,12 @@
           // LocalLane (style=mansfield, no card row): a tap on a pin goes straight to the full listing,
           // no pin card in between. "Back to map" returns to the walk.
           if (document.body.classList.contains('no-cards')) {
-            openDetail(place);
+            openDetail(place, false, true);      // a half card: the map stays in view above it
             popup.remove();
             setActive(place);
+            // Slide the pin into the middle of the map left above the card.
+            var h = mapEl.getBoundingClientRect().height;
+            map.easeTo({ center: [place.lng, place.lat], offset: [0, -Math.round(h * 0.27)], duration: 450, essential: true });
             return;
           }
           if (openPopup && openPopup !== popup) openPopup.remove();
@@ -1557,6 +1601,13 @@
         marker._place = place;
         markers.push(marker);
         bounds.extend([place.lng, place.lat]);
+      });
+
+      // A tap on the map (not on a pin) closes a half card.
+      map.on('click', function (e) {
+        var t = e.originalEvent && e.originalEvent.target;
+        if (t && t.closest && t.closest('.mapboxgl-marker')) return;
+        if (!detailEl.hidden && detailEl.classList.contains('is-half')) closeDetail();
       });
 
       // Hide the moment you zoom back out, show as soon as you zoom in past

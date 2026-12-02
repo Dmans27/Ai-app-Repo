@@ -1030,12 +1030,18 @@ PLACE_GROUPS = ("food", "coffee", "bars", "wine", "rooftops", "shops", "hotels",
 EAT_GROUPS = {"food", "coffee", "bars", "wine", "rooftops"}   # where a peanut allergy matters
 _HOTEL = re.compile(r"hotel|hostel|lodging|guest ?house|apartment|resort|\binn\b")
 _SIGHT = re.compile(r"museum|gallery|sight|attraction|landmark|monument|palace|church|cathedral|castle|park|tourist")
+# Food places whose names say "shop", "stand" or "bar" (keep in step with groupOf in templates/embed_map.html).
+_FOOD_KIND = re.compile(r"kebab|kebap|d[oö]ner|falafel|shawarma|gyro|pizz|burger|sandwich|bagel|donut|doughnut|ice cream|gelat"
+                        r"|hot ?dog|w[uü]rst|noodle|ramen|sushi|taco|burrito|dumpling|snack bar|food court|\bdeli\b|takeaway"
+                        r"|take-away|fast food|barbecue|bbq|fish and chips|steak")
 
 
 def place_group(category):
     c = (category or "").lower()
     if "coffee" in c or "cafe" in c or "café" in c:
         return "coffee"
+    if _FOOD_KIND.search(c):        # "kebab shop", "barbecue", "sushi bar": food, not shops or bars
+        return "food"
     if "bar" in c or "cocktail" in c:
         return "bars"
     if "wine" in c:
@@ -1070,6 +1076,9 @@ GOOGLE_PLACES_BASE = "https://places.googleapis.com/v1"
 _G_BASIC = ("id", "displayName", "formattedAddress", "location", "primaryType", "primaryTypeDisplayName",
             "types", "addressComponents", "businessStatus")
 _G_RICH = _G_BASIC + ("rating", "userRatingCount", "nationalPhoneNumber", "websiteUri")
+# Asked for only on a search for street food (a doner, a hot dog): is it a walk-in, how pricey. These
+# fields bill a little higher (Places "Enterprise + Atmosphere"), so ordinary searches don't ask for them.
+_G_WALKIN = ("takeout", "dineIn", "priceLevel")
 _GOOGLE_ID = re.compile(r"^[A-Za-z0-9_-]{10,200}$")
 GOOGLE_SEEN_SECONDS = 20 * 60
 _google_seen = {}                       # place id -> (time, place): a search result, so adding it costs no second call
@@ -1118,6 +1127,9 @@ def _google_shape(p):
         "lat": float(loc["latitude"]), "lng": float(loc["longitude"]),
         "rating": _rating(p.get("rating")), "ratingCount": _count(p.get("userRatingCount")),
         "phone": (p.get("nationalPhoneNumber") or "")[:40], "website": (p.get("websiteUri") or "")[:400],
+        # Google's own kinds for the place (kebab_shop, supermarket...): a dish search checks them (dishes.py).
+        "types": [t for t in [p.get("primaryType")] + list(p.get("types") or []) if isinstance(t, str) and t][:12],
+        "takeout": p.get("takeout"), "dineIn": p.get("dineIn"), "priceLevel": p.get("priceLevel"),
     }
 
 
@@ -1130,8 +1142,10 @@ def _google_remember(place, rich):
         _google_seen[place["placeId"]] = (now, place, rich)
 
 
-def google_text_search(text, lat=None, lng=None, radius=20000, limit=20, rich=False):
-    """Places for a text search near a point, or None when Google can't be used (no key, over the cap, an error)."""
+def google_text_search(text, lat=None, lng=None, radius=20000, limit=20, rich=False, included_type=None, walk_in=False):
+    """Places for a text search near a point, or None when Google can't be used (no key, over the cap, an error).
+    included_type (e.g. 'kebab_shop'): only places of that kind (Google's strict type filter).
+    walk_in: also ask whether each place does takeaway and how pricey it is."""
     key = _google_key()
     if not key or not text or not _google_budget_ok():
         return None
@@ -1139,13 +1153,20 @@ def google_text_search(text, lat=None, lng=None, radius=20000, limit=20, rich=Fa
     if lat is not None and lng is not None:
         body["locationBias"] = {"circle": {"center": {"latitude": lat, "longitude": lng},
                                            "radius": float(max(100, min(50000, radius)))}}
-    fields = ",".join("places." + f for f in (_G_RICH if rich else _G_BASIC))
+    if included_type:
+        body["includedType"] = included_type
+        body["strictTypeFiltering"] = True
+    fields = ",".join("places." + f for f in (_G_RICH if rich else _G_BASIC) + (_G_WALKIN if walk_in else ()))
     try:
         r = requests.post(_google_base() + "/places:searchText", json=body, timeout=10,
                           headers={"X-Goog-Api-Key": key, "X-Goog-FieldMask": fields})
     except requests.RequestException as exc:
         print(f"[google] search failed: {exc}", flush=True)
         return None
+    if r.status_code == 400 and included_type:
+        # Google doesn't know that type (yet): the same search without it; the caller still checks each place.
+        print(f"[google] type {included_type} refused: {r.text[:200]}", flush=True)
+        return google_text_search(text, lat, lng, radius, limit, rich, None, walk_in)
     if r.status_code != 200:
         print(f"[google] search said {r.status_code}: {r.text[:300]}", flush=True)
         return None
@@ -1156,6 +1177,26 @@ def google_text_search(text, lat=None, lng=None, radius=20000, limit=20, rich=Fa
             _google_remember(place, rich)
             out.append(place)
     return out
+
+
+def google_dish_search(dish, text, lat=None, lng=None, radius=20000, limit=20, rich=False):
+    """Google places that serve a dish (dishes.py), best fit first, or None when Google can't be used.
+    First Google's own type for it (kebab_shop for doner, strict). If that finds too few, a plain search,
+    keeping only places whose type fits or whose name says it (a Turkish restaurant called "... Kebab")."""
+    from dishes import google_fits
+    walk_in = bool(dish.get("street")) and rich
+    found = google_text_search(text, lat, lng, radius, limit, rich, dish["types"][0], walk_in)
+    if found is None:
+        return None
+    out = [p for p in found if google_fits(dish, p)]
+    if len(out) < min(limit, 6):
+        more = google_text_search(text, lat, lng, radius, limit, rich, None, walk_in) or []
+        have = {p["placeId"] for p in out}
+        out += [p for p in more if p["placeId"] not in have and google_fits(dish, p)]
+    for p in out:
+        if p["group"] in ("shops", "other"):
+            p["group"] = "food"      # a kebab shop is somewhere to eat, whatever Google calls it
+    return out[:limit]
 
 
 def google_place(place_id):
@@ -1678,7 +1719,12 @@ def register_embed_routes(app, SavedList, query_one):
                 return jsonify(error="where", places=[]), 400
         radius = _float_arg("radius", 100, NEAR_MAX_RADIUS) or 2500
         groups = {g for g in str(request.args.get("groups") or "").lower().split(",") if g in PLACE_GROUPS}
-        words = [w for w in re.split(r"[^\w']+", str(request.args.get("q") or "").lower()) if len(w) > 2][:8]
+        from dishes import find_dish, fold, mentions
+        q_text = str(request.args.get("q") or "")
+        words = [w for w in re.split(r"[^\w']+", fold(q_text)) if len(w) > 2][:8]
+        # A dish or cuisine ("doner", "ramen", "thai"): only places that serve it, not every restaurant
+        # nearby. Other words ("cozy", "vegan") only move better matches up the list.
+        dish = find_dish(q_text)
         min_rating = _float_arg("min_rating", 0, 5) or 0
         limit = int(_float_arg("limit", 1, NEAR_MAX_RESULTS) or 30)
         # ?peanut=1 (a walker with a peanut allergy): places to eat or drink only when the curator
@@ -1711,14 +1757,24 @@ def register_embed_routes(app, SavedList, query_one):
         out = []
         for r in rows:
             group = place_group(r.get("category"))
-            if groups and group not in groups:
+            # strong: the name, kind or Danny's own tags say it; weak: only the description or his take mentions it
+            strong = weak = False
+            if dish:
+                strong = mentions(dish, r.get("name"), r.get("category"), r.get("my_tags"))
+                weak = not strong and mentions(dish, r.get("description"), r.get("my_take"))
+                if strong or weak:
+                    if group in ("shops", "other"):
+                        group = "food"
+                elif not groups or group not in groups or group == "food":
+                    continue        # somewhere to eat that doesn't serve the dish (a bar asked for too still counts)
+            elif groups and group not in groups:
                 continue
             if peanut_only and group in EAT_GROUPS and not r.get("peanut_free"):
                 continue
             rating = _rating(r.get("google_rating"))
             if min_rating and not (rating and rating >= min_rating):
                 continue
-            hay = " ".join(str(r.get(k) or "") for k in ("name", "category", "description", "my_take", "my_tags")).lower()
+            hay = fold(" ".join(str(r.get(k) or "") for k in ("name", "category", "description", "my_take", "my_tags")))
             matched = sum(1 for w in words if w in hay)
             dist = _metres(center, (float(r["longitude"]), float(r["latitude"]))) if center else None
             if dist is not None and dist > radius:
@@ -1734,10 +1790,12 @@ def register_embed_routes(app, SavedList, query_one):
                 "myTags": " ".join(str(r.get("my_tags") or "").split())[:200],
                 "peanut": bool(r.get("peanut_free")),
                 "matched": matched, "distance": round(dist) if dist is not None else None,
+                "dishFit": 2 if strong else 1 if weak else 0,
             })
-        out.sort(key=lambda p: (-p["matched"], p["distance"] if p["distance"] is not None else 0,
+        out.sort(key=lambda p: (-p["dishFit"], -p["matched"], p["distance"] if p["distance"] is not None else 0,
                                 -(p["rating"] or 0)))
-        reply = jsonify(places=out[:limit], center=[center[0], center[1]] if center else None, total=len(out))
+        reply = jsonify(places=out[:limit], center=[center[0], center[1]] if center else None, total=len(out),
+                        dish={"key": dish["key"], "label": dish["label"], "query": dish["query"]} if dish else None)
         reply.headers["Cache-Control"] = "no-store"
         return reply
 
@@ -1836,12 +1894,17 @@ def register_embed_routes(app, SavedList, query_one):
         limit = int(_float_arg("limit", 1, 20) or 20)
         groups = {g for g in str(request.args.get("groups") or "").lower().split(",") if g in PLACE_GROUPS}
         min_rating = _float_arg("min_rating", 0, 5) or 0
-        found = google_text_search(q, lat, lng, radius, limit, rich=request.args.get("rich") == "1")
+        from dishes import find_dish
+        dish = find_dish(q)      # "doner kebab": only doner places, not every restaurant (dishes.py)
+        if dish:
+            found = google_dish_search(dish, q, lat, lng, radius, limit, rich=request.args.get("rich") == "1")
+        else:
+            found = google_text_search(q, lat, lng, radius, limit, rich=request.args.get("rich") == "1")
         if found is None:
             return jsonify(places=[], available=False)
         out = []
         for p in found:
-            if groups and p["group"] not in groups:
+            if groups and p["group"] not in groups and not dish:   # the dish already says what kind of place
                 continue
             if min_rating and not (p["rating"] and p["rating"] >= min_rating):
                 continue
@@ -1856,7 +1919,7 @@ def register_embed_routes(app, SavedList, query_one):
             if row and row.get("status") != "published":
                 continue          # the owner keeps this one off the map
             out.append(dict(p, slug=(row or {}).get("slug") or ""))
-        reply = jsonify(places=out, available=True)
+        reply = jsonify(places=out, available=True, dish=dish["label"] if dish else None)
         reply.headers["Cache-Control"] = "no-store"
         return reply
 
