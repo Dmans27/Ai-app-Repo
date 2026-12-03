@@ -1,0 +1,35 @@
+# Runs the tests (tests/, see tests/conftest.py) on GitHub for every push and pull request.
+# No secrets needed: the tests use a pretend database and a pretend Google, never the real ones.
+# Render can wait for this before deploying: Settings -> Auto-Deploy -> "After CI Checks Pass".
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install
+        run: pip install -r requirements-dev.txt playwright
+
+      - name: Install the browser for the map card tests
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run the tests
+        run: python -m pytest
