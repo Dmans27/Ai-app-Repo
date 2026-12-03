@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8
+# Optional, for tests/test_map_cards_browser.py (skipped without it):
+#   pip install playwright && python -m playwright install chromium
