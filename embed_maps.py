@@ -77,6 +77,13 @@ from sqlalchemy import text as sql_text
 from sqlalchemy import (Column, DateTime, Integer, MetaData, PrimaryKeyConstraint,
                         String, Table, Text, delete, func, insert, select)
 
+
+def _utcnow():
+    """The time now in UTC, without a timezone attached (what the database columns store).
+    Replaces datetime.utcnow(), which newer Pythons warn about."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 DEFAULT_ALLOWED_ORIGINS = "https://the-sod-father.onrender.com https://locallaneapp.com https://www.locallaneapp.com"
 
 # The embed page only ever uses one of these Mapbox styles, picked with
@@ -301,7 +308,7 @@ def _gphoto_budget_ok():
         cap = int(os.environ.get("GOOGLE_PHOTO_DAILY_CAP") or 2000)
     except ValueError:
         cap = 2000
-    today = datetime.utcnow().strftime("%Y-%m-%d")
+    today = _utcnow().strftime("%Y-%m-%d")
     with _google_lock:
         if _gphoto_calls["day"] != today:
             _gphoto_calls.update(day=today, n=0)
@@ -1099,7 +1106,7 @@ def _google_budget_ok():
         cap = int(os.environ.get("GOOGLE_DAILY_CAP") or 800)
     except ValueError:
         cap = 800
-    today = datetime.utcnow().strftime("%Y-%m-%d")
+    today = _utcnow().strftime("%Y-%m-%d")
     with _google_lock:
         if _google_calls["day"] != today:
             _google_calls.update(day=today, n=0)
@@ -1667,7 +1674,7 @@ def register_embed_routes(app, SavedList, query_one):
             try:
                 with _engine(app).connect() as conn:
                     row = conn.execute(select(_walk_cache).where(_walk_cache.c.key == key)).mappings().first()
-                if row and row["created_at"] and row["created_at"] > datetime.utcnow() - timedelta(days=WALK_CACHE_DAYS):
+                if row and row["created_at"] and row["created_at"] > _utcnow() - timedelta(days=WALK_CACHE_DAYS):
                     reply = app.response_class(row["body"], mimetype="application/json")
                     reply.headers["Cache-Control"] = "public, max-age=86400"
                     return reply
@@ -1685,7 +1692,7 @@ def register_embed_routes(app, SavedList, query_one):
             try:
                 with _engine(app).begin() as conn:
                     conn.execute(delete(_walk_cache).where(_walk_cache.c.key == key))
-                    conn.execute(insert(_walk_cache).values(key=key, body=body, created_at=datetime.utcnow()))
+                    conn.execute(insert(_walk_cache).values(key=key, body=body, created_at=_utcnow()))
             except Exception as exc:  # noqa: BLE001
                 print(f"[walk] cache write failed: {exc}", flush=True)
         reply = app.response_class(body, mimetype="application/json")
