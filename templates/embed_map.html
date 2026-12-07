@@ -555,6 +555,19 @@
     .bpin.is-new { animation: bpin-drop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
     @keyframes bpin-drop { 0% { transform: translateY(-46px) scale(0.6); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
     @media (prefers-reduced-motion: reduce) { .bpin.is-new { animation: none; } }
+    /* Suggested places (LocalLane's first page lists them; mansfield:picks): a green teardrop pin with the kind of place
+       in a white dot. The one whose card is open grows and turns bamboo. */
+    .ppin { position: relative; width: 30px; height: 38px; cursor: pointer; transform-origin: 50% 100%;
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3)); transition: transform 0.18s ease; -webkit-tap-highlight-color: transparent; }
+    .ppin__shape { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--pp, #2f5e3a); stroke: #fff; stroke-width: 1.6; }
+    .ppin__dot { position: absolute; left: 50%; top: 5px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff;
+      display: flex; align-items: center; justify-content: center; }
+    .ppin__dot svg { width: 13px; height: 13px; fill: none; stroke: var(--pp, #2f5e3a); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .ppin.is-on { --pp: #c69255; transform: scale(1.3); }
+    .mapboxgl-marker.ppin-wrap.is-on { z-index: 3; }
+    .ppin.is-new { animation: ppin-drop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+    @keyframes ppin-drop { from { transform: translateY(-14px) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .ppin.is-new { animation: none; } .ppin { transition: none; } }
 
     /* ══ LocalLane's look (style=mansfield, body.ll): light paper everywhere, forest green for the main
        action, bamboo for stop numbers, Source Serif for names. Only on LocalLane's maps; the directory's own
@@ -1121,6 +1134,7 @@
       function closeDetail() {
         closeViewer();
         currentDetail = null;
+        pickMark(null);   // a suggested place's pin stops being marked
         detailEl.classList.remove('is-open');
         clearTimeout(closeTimer);
         closeTimer = setTimeout(function () { detailEl.hidden = true; tellPanel(); }, 400);
@@ -1335,6 +1349,7 @@
       }
 
       function openDetail(place, fromList, half) {
+        pickMark(null);
         detailBack.textContent = half ? '\u2715 Close' : fromList ? '\u2190 Back to listing' : '\u2190 Back to map';
         detailEl.classList.toggle('was-half', !!half);
         detailEl.classList.remove('is-dragging');
@@ -2791,6 +2806,67 @@
       window.addEventListener('message', function (e) {
         if (e.source !== window.parent || window.parent === window || !e.data || e.data.type !== 'mansfield:pins') return;
         paintBuildPins(e.data.pins);
+      });
+
+      // ---- Suggested places (LocalLane's first page) --------------------------
+      //   page -> map: mansfield:picks {picks: [{listing, name, category, lat, lng}]}  -- the places its card lists right
+      //   now (the whole set each time; [] clears them). The map doesn't move for them. A tap on one opens its half card,
+      //   like any pin, and the pin stays marked while the card is open.
+      var pickPins = {}, pickOn = null;
+      function pickMark(el) {
+        if (pickOn) { pickOn.classList.remove('is-on'); if (pickOn.parentNode) pickOn.parentNode.classList.remove('is-on'); }
+        pickOn = el || null;
+        if (pickOn) { pickOn.classList.add('is-on'); if (pickOn.parentNode) pickOn.parentNode.classList.add('is-on'); }
+      }
+      function openPick(p, el) {
+        var place = places.filter(function (x) { return x.listing === p.listing; })[0] || {
+          name: p.name, category: p.category, lat: p.lat, lng: p.lng, listing: p.listing,
+          photo: '/embed/listing-photo/' + encodeURIComponent(p.listing),
+          photos: ['/embed/listing-photo/' + encodeURIComponent(p.listing) + '?i=0'],
+          detailUrl: '/embed/card-detail/' + encodeURIComponent(p.listing)
+        };
+        if (!viewerEl.hidden) closeViewer();
+        if (openPopup) openPopup.remove();
+        openDetail(place, false, true);    // a half card: the map stays in view above it
+        pickMark(el);
+        var h = mapEl.getBoundingClientRect().height;   // the pin into the middle of the map left above the card
+        map.easeTo({ center: [p.lng, p.lat], offset: [0, -Math.round(h * 0.27)], duration: 450, essential: true });
+      }
+      function paintPickPins(list) {
+        var keep = {};
+        (Array.isArray(list) ? list : []).slice(0, 60).forEach(function (raw) {
+          var slug = String(raw && raw.listing || ''), lat = Number(raw && raw.lat), lng = Number(raw && raw.lng);
+          if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$/.test(slug) || !isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
+          var p = { listing: slug, lat: lat, lng: lng, name: String(raw.name || '').slice(0, 120), category: String(raw.category || '').slice(0, 60) };
+          keep[slug] = true;
+          var m = pickPins[slug];
+          if (m) { m.setLngLat([lng, lat]); m._pick = p; return; }
+          var el = document.createElement('div');
+          el.className = 'ppin is-new';
+          el.setAttribute('role', 'button');
+          el.setAttribute('tabindex', '0');
+          el.setAttribute('aria-label', p.name || 'Suggested place');
+          // fixed shapes and icons only, never place data
+          el.innerHTML = '<svg class="ppin__shape" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37C13.6 35.6 2 24 2 14.6 2 7.3 7.8 1.5 15 1.5S28 7.3 28 14.6C28 24 16.4 35.6 15 37z"/></svg>' +
+            '<span class="ppin__dot"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[groupOf(p.category)] + '</svg></span>';
+          el.addEventListener('animationend', function () { el.classList.remove('is-new'); });
+          m = new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
+          m._pick = p;
+          el.parentNode && el.parentNode.classList && el.parentNode.classList.add('ppin-wrap');
+          function go(ev) { ev.stopPropagation(); openPick(m._pick, el); }
+          el.addEventListener('click', go);
+          el.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(ev); } });
+          pickPins[slug] = m;
+        });
+        Object.keys(pickPins).forEach(function (slug) {
+          if (keep[slug]) return;
+          if (pickOn && pickPins[slug].getElement() === pickOn) pickMark(null);
+          pickPins[slug].remove(); delete pickPins[slug];
+        });
+      }
+      window.addEventListener('message', function (e) {
+        if (e.source !== window.parent || window.parent === window || !e.data || e.data.type !== 'mansfield:picks') return;
+        paintPickPins(e.data.picks);
       });
 
       // ---- Video pulses (the media site's walk page, pulses.py there) -----------
