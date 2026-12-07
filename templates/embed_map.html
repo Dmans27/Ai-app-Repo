@@ -125,7 +125,7 @@
       transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.25, 1), top 0.32s cubic-bezier(0.22, 0.8, 0.25, 1); }
     @media (max-width: 640px) { body.story-mode .detail { --dtop: var(--safe-top, 0px); } }
     .detail.is-half { top: 46%; border-radius: 20px 20px 0 0; overflow: hidden; box-shadow: 0 -12px 32px rgba(0,0,0,0.22); }
-    .detail.is-half .detail__gallery { height: clamp(120px, 20vh, 180px); }
+    .detail.is-half .detail__gallery { height: clamp(120px, 20vh, 180px); touch-action: pan-x; }   /* the photo is a dead spot for up/down: only sideways swipes (the photos) work there */
     .detail.is-half .detail__bar { display: none; }
     .detail.is-half.no-photo .detail__body { padding-top: 22px; padding-right: 60px; }   /* no photo: keep the name clear of the close button */
     .detail.was-half .detail__back { display: none; }
@@ -1056,11 +1056,14 @@
       // Swipes on a card opened from a pin: up = the whole listing; down from half = close;
       // down from the whole listing (on its pull bar, or at the top of the page) = back to half.
       (function () {
-        var y0 = null, x0 = 0, fromBar = false;
+        var y0 = null, x0 = 0, fromBar = false, fromPhoto = false;
         detailEl.addEventListener('touchstart', function (e) {
           y0 = null;
           if (!detailEl.classList.contains('was-half') || e.touches.length !== 1) return;
           fromBar = !!e.target.closest('.detail__bar, .detail__grab');
+          // The photo on the half card is a dead spot for swiping up (it kept opening the whole listing by accident);
+          // swipe up on the name and details below it instead. Sideways still flips the photos.
+          fromPhoto = detailEl.classList.contains('is-half') && !!e.target.closest('.detail__gallery');
           if (!fromBar && detailScroll.scrollTop > 0) return;
           y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
         }, { passive: true });
@@ -1070,7 +1073,7 @@
           y0 = null;
           if (Math.abs(dy) < Math.abs(dx) * 1.5) return;                         // a sideways swipe: the photos
           var half = detailEl.classList.contains('is-half');
-          if (half && dy < -30) setHalf(false);                                  // up: the whole listing
+          if (half && dy < -30 && !fromPhoto) setHalf(false);                    // up: the whole listing (not from the photo)
           else if (half && dy > 40) closeDetail();                               // down from half: close
           else if (!half && dy > (fromBar ? 40 : 70)) setHalf(true);             // down from the whole listing: back to half
         });
