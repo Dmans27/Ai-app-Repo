@@ -1078,6 +1078,26 @@
           else if (!half && dy > (fromBar ? 40 : 70)) setHalf(true);             // down from the whole listing: back to half
         });
       })();
+      // The photo on the half card: iOS doesn't always honour touch-action inside the photo slider, so a drag that
+      // starts on the photo and goes up or down is stopped here (the card and the listing stay put). The first move
+      // decides: mostly sideways flips the photos as before, mostly up/down does nothing.
+      (function () {
+        var gx = 0, gy = 0, axis = null;
+        detailGallery.addEventListener('touchstart', function (e) {
+          axis = null;
+          if (e.touches.length !== 1) return;
+          gx = e.touches[0].clientX; gy = e.touches[0].clientY;
+        }, { passive: true });
+        detailGallery.addEventListener('touchmove', function (e) {
+          if (!detailEl.classList.contains('is-half') || e.touches.length !== 1) return;
+          if (axis === null) {
+            var dx = Math.abs(e.touches[0].clientX - gx), dy = Math.abs(e.touches[0].clientY - gy);
+            if (dx < 3 && dy < 3) return;
+            axis = dx > dy ? 'x' : 'y';
+          }
+          if (axis === 'y' && e.cancelable) e.preventDefault();
+        }, { passive: false });
+      })();
       detailScroll.addEventListener('scroll', function () {
         if (detailEl.classList.contains('is-half') && detailScroll.scrollTop > 12) setHalf(false);
       }, { passive: true });
