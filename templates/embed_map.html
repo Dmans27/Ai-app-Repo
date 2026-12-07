@@ -119,13 +119,18 @@
     .detail[hidden] { display: none; }
     /* Half card (LocalLane, a tap on a pin): the listing covers the bottom half of the map, so the pin and the
        streets around it stay in view. No bar on it: the photo runs to the top with a round close button on it.
-       Swipe up (or scroll) for the whole listing, swipe down or tap the map to close.
+       Drag it with your finger: it follows, and on let go it settles on the whole listing, back at half or closed,
+       by where it is and how fast it was moving. Scrolling (a mouse wheel) also opens the whole listing; tap the map to close.
        The whole listing (opened from a half card) gets a pull bar under the status bar and the close button beside it. */
     .detail { --dtop: env(safe-area-inset-top, 0px);
       transition: transform 0.38s cubic-bezier(0.22, 0.8, 0.25, 1), top 0.32s cubic-bezier(0.22, 0.8, 0.25, 1); }
     @media (max-width: 640px) { body.story-mode .detail { --dtop: var(--safe-top, 0px); } }
     .detail.is-half { top: 46%; border-radius: 20px 20px 0 0; overflow: hidden; box-shadow: 0 -12px 32px rgba(0,0,0,0.22); }
-    .detail.is-half .detail__gallery { height: clamp(120px, 20vh, 180px); touch-action: pan-x; }   /* the photo is a dead spot for up/down: only sideways swipes (the photos) work there */
+    .detail.is-half .detail__gallery { height: clamp(120px, 20vh, 180px); }
+    /* The card follows your finger: on the half card an up/down drag moves the card, not the page inside it
+       (sideways still flips the photos). While a drag is on, the card has no transition, so it sits under the finger. */
+    .detail.is-half .detail__scroll { touch-action: pan-x; }
+    .detail.is-dragging { transition: none !important; border-radius: 20px 20px 0 0; overflow: hidden; box-shadow: 0 -12px 32px rgba(0,0,0,0.22); }
     .detail.is-half .detail__bar { display: none; }
     .detail.is-half.no-photo .detail__body { padding-top: 22px; padding-right: 60px; }   /* no photo: keep the name clear of the close button */
     .detail.was-half .detail__back { display: none; }
@@ -1053,50 +1058,61 @@
       }
       detailGrab.addEventListener('click', function () { setHalf(true); });
       document.getElementById('detail-x').addEventListener('click', closeDetail);
-      // Swipes on a card opened from a pin: up = the whole listing; down from half = close;
-      // down from the whole listing (on its pull bar, or at the top of the page) = back to half.
+      // Drag the card (opened from a pin) with your finger. It follows the finger while you drag and, on let go,
+      // settles where a flick would carry it: the whole listing, back at half, or closed. So a swipe you didn't
+      // mean just drops back when you let go. The first move decides: sideways is the photos (or the buttons row),
+      // up/down is the card. On the whole listing only a pull down moves the card, from its bar or at the top of the page.
       (function () {
-        var y0 = null, x0 = 0, fromBar = false, fromPhoto = false;
+        var st = null;
+        function mapH() { return (detailEl.offsetParent || document.body).clientHeight || window.innerHeight; }
+        function halfTop() { return Math.round(mapH() * 0.46); }   // same as .detail.is-half { top: 46% }
         detailEl.addEventListener('touchstart', function (e) {
-          y0 = null;
-          if (!detailEl.classList.contains('was-half') || e.touches.length !== 1) return;
-          fromBar = !!e.target.closest('.detail__bar, .detail__grab');
-          // The photo on the half card is a dead spot for swiping up (it kept opening the whole listing by accident);
-          // swipe up on the name and details below it instead. Sideways still flips the photos.
-          fromPhoto = detailEl.classList.contains('is-half') && !!e.target.closest('.detail__gallery');
-          if (!fromBar && detailScroll.scrollTop > 0) return;
-          y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
-        }, { passive: true });
-        detailEl.addEventListener('touchend', function (e) {
-          if (y0 === null) return;
-          var dy = e.changedTouches[0].clientY - y0, dx = e.changedTouches[0].clientX - x0;
-          y0 = null;
-          if (Math.abs(dy) < Math.abs(dx) * 1.5) return;                         // a sideways swipe: the photos
+          st = null;
+          if (!detailEl.classList.contains('was-half') || !detailEl.classList.contains('is-open') || e.touches.length !== 1) return;
           var half = detailEl.classList.contains('is-half');
-          if (half && dy < -30 && !fromPhoto) setHalf(false);                    // up: the whole listing (not from the photo)
-          else if (half && dy > 40) closeDetail();                               // down from half: close
-          else if (!half && dy > (fromBar ? 40 : 70)) setHalf(true);             // down from the whole listing: back to half
-        });
-      })();
-      // The photo on the half card: iOS doesn't always honour touch-action inside the photo slider, so a drag that
-      // starts on the photo and goes up or down is stopped here (the card and the listing stay put). The first move
-      // decides: mostly sideways flips the photos as before, mostly up/down does nothing.
-      (function () {
-        var gx = 0, gy = 0, axis = null;
-        detailGallery.addEventListener('touchstart', function (e) {
-          axis = null;
-          if (e.touches.length !== 1) return;
-          gx = e.touches[0].clientX; gy = e.touches[0].clientY;
+          var fromBar = !!e.target.closest('.detail__bar, .detail__grab');
+          if (!half && !fromBar && detailScroll.scrollTop > 0) return;   // reading the whole listing: just scroll
+          var t = e.touches[0];
+          st = { x0: t.clientX, y0: t.clientY, half: half, fromBar: fromBar, top0: half ? halfTop() : 0,
+                 axis: null, moves: [{ y: t.clientY, t: e.timeStamp }] };
         }, { passive: true });
-        detailGallery.addEventListener('touchmove', function (e) {
-          if (!detailEl.classList.contains('is-half') || e.touches.length !== 1) return;
-          if (axis === null) {
-            var dx = Math.abs(e.touches[0].clientX - gx), dy = Math.abs(e.touches[0].clientY - gy);
-            if (dx < 3 && dy < 3) return;
-            axis = dx > dy ? 'x' : 'y';
+        detailEl.addEventListener('touchmove', function (e) {
+          if (!st || e.touches.length !== 1) return;
+          var t = e.touches[0], dx = t.clientX - st.x0, dy = t.clientY - st.y0;
+          if (!st.axis) {
+            if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;   // too small to tell yet (stopping it here would stop the photos too)
+            st.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+            if (st.axis === 'x' || (!st.half && dy < 0 && !st.fromBar)) { st = null; return; }   // the photos / reading on
+            detailEl.classList.add('is-dragging');
           }
-          if (axis === 'y' && e.cancelable) e.preventDefault();
+          if (e.cancelable) e.preventDefault();
+          detailEl.style.top = Math.max(0, st.top0 + dy) + 'px';
+          st.moves.push({ y: t.clientY, t: e.timeStamp });
+          if (st.moves.length > 6) st.moves.shift();
         }, { passive: false });
+        function letGo(e) {
+          var s = st; st = null;
+          if (!s || s.axis !== 'y') return;
+          var top = parseFloat(detailEl.style.top) || 0, h = mapH(), half = halfTop();
+          var a = s.moves[0], b = s.moves[s.moves.length - 1];
+          for (var i = 0; i < s.moves.length; i++) if (b.t - s.moves[i].t <= 100) { a = s.moves[i]; break; }
+          var speed = b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0;   // px per ms, down is +
+          if (e && e.timeStamp - b.t > 80) speed = 0;              // held still before letting go: no flick, it goes by where it is
+          var aim = top + speed * 200;                              // where a flick would carry it
+          var to;
+          if (s.half) to = aim < half * 0.65 ? 'full' : aim > half + (h - half) * 0.3 ? 'close' : 'half';
+          else to = aim > half + (h - half) * 0.5 ? 'close' : aim > half * 0.35 ? 'half' : 'full';
+          detailEl.classList.remove('is-dragging');
+          if (to === 'close') {   // slide down from where it is, then tidy up once it's gone
+            closeDetail();
+            setTimeout(function () { if (!detailEl.classList.contains('is-open')) detailEl.style.top = ''; }, 420);
+            return;
+          }
+          detailEl.style.top = '';   // the class takes over and the card glides there from under your finger
+          setHalf(to === 'half');
+        }
+        detailEl.addEventListener('touchend', letGo);
+        detailEl.addEventListener('touchcancel', letGo);
       })();
       detailScroll.addEventListener('scroll', function () {
         if (detailEl.classList.contains('is-half') && detailScroll.scrollTop > 12) setHalf(false);
@@ -1321,6 +1337,8 @@
       function openDetail(place, fromList, half) {
         detailBack.textContent = half ? '\u2715 Close' : fromList ? '\u2190 Back to listing' : '\u2190 Back to map';
         detailEl.classList.toggle('was-half', !!half);
+        detailEl.classList.remove('is-dragging');
+        detailEl.style.top = '';
         setHalf(!!half);
         currentDetail = place;
         buildGallery(place);
