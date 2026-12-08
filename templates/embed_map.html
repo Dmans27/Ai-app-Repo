@@ -556,7 +556,7 @@
     @keyframes bpin-drop { 0% { transform: translateY(-46px) scale(0.6); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
     @media (prefers-reduced-motion: reduce) { .bpin.is-new { animation: none; } }
     /* Suggested places (LocalLane's first page lists them; mansfield:picks): a green teardrop pin with the kind of place
-       in a white dot. The one whose card is open turns bamboo (same size, same spot).
+       in a white dot, coloured by cuisine or kind (mansfield:picks color). The one whose card is open turns near-black (same size, same spot).
        .ppin-m is the marker Mapbox moves (it sets its transform), so nothing here may set a transform or transition on it;
        the look is on .ppin inside. */
     .ppin-m { width: 30px; height: 38px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -565,7 +565,7 @@
     .ppin-m:not(.is-small) { z-index: 1; }
     .ppin-small { width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--pp, #2f5e3a);
       border: 2.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.35); }
-    .ppin-small.is-on { --pp: #c69255; }
+    .ppin-small.is-on { --pp: #1f2522; }
     .ppin-small.is-new { animation: ppin-in 0.25s ease-out; }
     .ppin-m.is-on { z-index: 3; }
     .ppin { position: relative; width: 30px; height: 38px; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3)); }
@@ -573,7 +573,8 @@
     .ppin__dot { position: absolute; left: 50%; top: 5px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff;
       display: flex; align-items: center; justify-content: center; }
     .ppin__dot svg { width: 13px; height: 13px; fill: none; stroke: var(--pp, #2f5e3a); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-    .ppin.is-on { --pp: #c69255; }
+    .ppin, .ppin-small { --pp: var(--pc, #2f5e3a); }   /* --pc: the place's colour (its cuisine or kind), from the page */
+    .ppin.is-on { --pp: #1f2522; }
     .ppin.is-new { animation: ppin-in 0.25s ease-out; }   /* fades in where it stands: no movement, no size change */
     @keyframes ppin-in { from { opacity: 0; } to { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .ppin.is-new { animation: none; } }
@@ -2818,7 +2819,8 @@
       });
 
       // ---- Suggested places (LocalLane's first page) --------------------------
-      //   page -> map: mansfield:picks {picks: [{listing, name, category, lat, lng, small}]}  (small: a dot, not a pin)  -- the places its card lists right
+      //   page -> map: mansfield:picks {picks: [{listing, name, category, lat, lng, small, color}]}  (small: a dot, not a pin;
+      //   color: #rrggbb for its cuisine or kind)  -- the places its card lists right
       //   now (the whole set each time; [] clears them). The map doesn't move for them. A tap on one opens its half card,
       //   like any pin, and the pin stays marked while the card is open.
       var pickPins = {}, pickOn = null;
@@ -2847,10 +2849,11 @@
           var slug = String(raw && raw.listing || ''), lat = Number(raw && raw.lat), lng = Number(raw && raw.lng);
           if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$/.test(slug) || !isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
           var p = { listing: slug, lat: lat, lng: lng, name: String(raw.name || '').slice(0, 120), category: String(raw.category || '').slice(0, 60),
-                    small: !!raw.small };
+                    small: !!raw.small, color: /^#[0-9a-fA-F]{6}$/.test(String(raw.color || '')) ? String(raw.color) : '' };
+          function paint(inner) { if (p.color) inner.style.setProperty('--pc', p.color); else inner.style.removeProperty('--pc'); }
           keep[slug] = true;
           var m = pickPins[slug], existed = !!m, wasOn = false;
-          if (m && !!m._pick.small === p.small) { m.setLngLat([lng, lat]); m._pick = p; return; }
+          if (m && !!m._pick.small === p.small) { m.setLngLat([lng, lat]); m._pick = p; paint(m.getElement().firstChild); return; }
           if (m) {   // a dot became a pin (or back): swap it in the same spot, no fade
             wasOn = !!pickOn && m.getElement() === pickOn.parentNode;
             if (wasOn) pickMark(null);
@@ -2864,6 +2867,7 @@
           var el = document.createElement('div');
           el.className = (p.small ? 'ppin-small' : 'ppin') + (existed ? '' : ' is-new');
           box.appendChild(el);
+          paint(el);
           // fixed shapes and icons only, never place data
           if (!p.small) el.innerHTML = '<svg class="ppin__shape" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37C13.6 35.6 2 24 2 14.6 2 7.3 7.8 1.5 15 1.5S28 7.3 28 14.6C28 24 16.4 35.6 15 37z"/></svg>' +
             '<span class="ppin__dot"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[groupOf(p.category)] + '</svg></span>';
