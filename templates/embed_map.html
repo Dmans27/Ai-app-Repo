@@ -560,6 +560,13 @@
        .ppin-m is the marker Mapbox moves (it sets its transform), so nothing here may set a transform or transition on it;
        the look is on .ppin inside. */
     .ppin-m { width: 30px; height: 38px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    /* Everything else nearby: a small green dot (tap it for its card too). Big pins sit above the dots. */
+    .ppin-m.is-small { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; z-index: 0; }
+    .ppin-m:not(.is-small) { z-index: 1; }
+    .ppin-small { width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--pp, #2f5e3a);
+      border: 2.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.35); }
+    .ppin-small.is-on { --pp: #c69255; }
+    .ppin-small.is-new { animation: ppin-in 0.25s ease-out; }
     .ppin-m.is-on { z-index: 3; }
     .ppin { position: relative; width: 30px; height: 38px; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3)); }
     .ppin__shape { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--pp, #2f5e3a); stroke: #fff; stroke-width: 1.6; }
@@ -2811,7 +2818,7 @@
       });
 
       // ---- Suggested places (LocalLane's first page) --------------------------
-      //   page -> map: mansfield:picks {picks: [{listing, name, category, lat, lng}]}  -- the places its card lists right
+      //   page -> map: mansfield:picks {picks: [{listing, name, category, lat, lng, small}]}  (small: a dot, not a pin)  -- the places its card lists right
       //   now (the whole set each time; [] clears them). The map doesn't move for them. A tap on one opens its half card,
       //   like any pin, and the pin stays marked while the card is open.
       var pickPins = {}, pickOn = null;
@@ -2836,27 +2843,34 @@
       }
       function paintPickPins(list) {
         var keep = {};
-        (Array.isArray(list) ? list : []).slice(0, 60).forEach(function (raw) {
+        (Array.isArray(list) ? list : []).slice(0, 120).forEach(function (raw) {
           var slug = String(raw && raw.listing || ''), lat = Number(raw && raw.lat), lng = Number(raw && raw.lng);
           if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$/.test(slug) || !isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
-          var p = { listing: slug, lat: lat, lng: lng, name: String(raw.name || '').slice(0, 120), category: String(raw.category || '').slice(0, 60) };
+          var p = { listing: slug, lat: lat, lng: lng, name: String(raw.name || '').slice(0, 120), category: String(raw.category || '').slice(0, 60),
+                    small: !!raw.small };
           keep[slug] = true;
-          var m = pickPins[slug];
-          if (m) { m.setLngLat([lng, lat]); m._pick = p; return; }
+          var m = pickPins[slug], existed = !!m, wasOn = false;
+          if (m && !!m._pick.small === p.small) { m.setLngLat([lng, lat]); m._pick = p; return; }
+          if (m) {   // a dot became a pin (or back): swap it in the same spot, no fade
+            wasOn = !!pickOn && m.getElement() === pickOn.parentNode;
+            if (wasOn) pickMark(null);
+            m.remove(); delete pickPins[slug];
+          }
           var box = document.createElement('div');   // the marker Mapbox moves; the pin's look is inside it
-          box.className = 'ppin-m';
+          box.className = 'ppin-m' + (p.small ? ' is-small' : '');
           box.setAttribute('role', 'button');
           box.setAttribute('tabindex', '0');
           box.setAttribute('aria-label', p.name || 'Suggested place');
           var el = document.createElement('div');
-          el.className = 'ppin is-new';
+          el.className = (p.small ? 'ppin-small' : 'ppin') + (existed ? '' : ' is-new');
           box.appendChild(el);
           // fixed shapes and icons only, never place data
-          el.innerHTML = '<svg class="ppin__shape" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37C13.6 35.6 2 24 2 14.6 2 7.3 7.8 1.5 15 1.5S28 7.3 28 14.6C28 24 16.4 35.6 15 37z"/></svg>' +
+          if (!p.small) el.innerHTML = '<svg class="ppin__shape" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37C13.6 35.6 2 24 2 14.6 2 7.3 7.8 1.5 15 1.5S28 7.3 28 14.6C28 24 16.4 35.6 15 37z"/></svg>' +
             '<span class="ppin__dot"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[groupOf(p.category)] + '</svg></span>';
           el.addEventListener('animationend', function () { el.classList.remove('is-new'); });
-          m = new mapboxgl.Marker({ element: box, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
+          m = new mapboxgl.Marker({ element: box, anchor: p.small ? 'center' : 'bottom' }).setLngLat([lng, lat]).addTo(map);
           m._pick = p;
+          if (wasOn) pickMark(el);
           function go(ev) { ev.stopPropagation(); openPick(m._pick, el); }
           box.addEventListener('click', go);
           box.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(ev); } });
