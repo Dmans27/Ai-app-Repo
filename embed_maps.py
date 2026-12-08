@@ -1068,7 +1068,7 @@ def place_group(category):
 
 NEAR_MAX_RADIUS = 20000      # metres
 EXPLORE_DEFAULT = (16.3713, 48.2082)   # lng, lat: Vienna, Stephansplatz
-NEAR_MAX_RESULTS = 60
+NEAR_MAX_RESULTS = 150     # the first page's picks ask for up to 150 (two miles round you); other callers ask for 60 or fewer
 _geo_cache = {}              # text -> (expires, (lng, lat) or None)
 
 
