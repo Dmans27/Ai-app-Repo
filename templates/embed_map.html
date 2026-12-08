@@ -560,11 +560,13 @@
        .ppin-m is the marker Mapbox moves (it sets its transform), so nothing here may set a transform or transition on it;
        the look is on .ppin inside. */
     .ppin-m { width: 30px; height: 38px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    /* Everything else nearby: a small green dot (tap it for its card too). Big pins sit above the dots. */
-    .ppin-m.is-small { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; z-index: 0; }
+    /* Everything else nearby: a small round dot in its colour with its kind of place in white (tap it for its card too).
+       Big pins sit above the dots. */
+    .ppin-m.is-small { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; z-index: 0; }
     .ppin-m:not(.is-small) { z-index: 1; }
-    .ppin-small { width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--pp, #2f5e3a);
-      border: 2.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.35); }
+    .ppin-small { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; background: var(--pp, #2f5e3a);
+      border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; }
+    .ppin-small svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
     .ppin-small.is-on { --pp: #1f2522; }
     .ppin-small.is-new { animation: ppin-in 0.25s ease-out; }
     .ppin-m.is-on { z-index: 3; }
@@ -2869,7 +2871,8 @@
           box.appendChild(el);
           paint(el);
           // fixed shapes and icons only, never place data
-          if (!p.small) el.innerHTML = '<svg class="ppin__shape" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37C13.6 35.6 2 24 2 14.6 2 7.3 7.8 1.5 15 1.5S28 7.3 28 14.6C28 24 16.4 35.6 15 37z"/></svg>' +
+          if (p.small) el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[groupOf(p.category)] + '</svg>';
+          else el.innerHTML = '<svg class="ppin__shape" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37C13.6 35.6 2 24 2 14.6 2 7.3 7.8 1.5 15 1.5S28 7.3 28 14.6C28 24 16.4 35.6 15 37z"/></svg>' +
             '<span class="ppin__dot"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[groupOf(p.category)] + '</svg></span>';
           el.addEventListener('animationend', function () { el.classList.remove('is-new'); });
           m = new mapboxgl.Marker({ element: box, anchor: p.small ? 'center' : 'bottom' }).setLngLat([lng, lat]).addTo(map);
