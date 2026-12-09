@@ -2689,7 +2689,8 @@
       // suggested pins) in the part you can see above it -- Mapbox's padding moves the middle of the map up there.
       var sheetPad = 0;           // pixels at the bottom covered by the card (mansfield:insets bottom)
       var pickFitLive = false;    // the map is showing you + the picks, and you haven't moved it since
-      function basePad() { return { top: topUi, bottom: sheetPad, left: 0, right: 0 }; }
+      var LIFT = 44;              // keep things this much higher than the card's edge (Danny: "push it up a little more")
+      function basePad() { return { top: topUi, bottom: sheetPad ? sheetPad + LIFT : 0, left: 0, right: 0 }; }
       // Where a half card's pin goes: about a quarter of the way down the whole map, whatever padding is on.
       function aboveCard(h) {
         var pd = (map.getPadding && map.getPadding()) || {}, top = pd.top || 0, bottom = pd.bottom || 0;
@@ -2707,7 +2708,7 @@
         else {
           var b = new mapboxgl.LngLatBounds();
           pts.forEach(function (q) { b.extend(q); });
-          map.fitBounds(b, { padding: { top: topUi + 56, bottom: sheetPad + 24, left: 36, right: 36 }, maxZoom: 16, duration: dur, essential: true });
+          map.fitBounds(b, { padding: { top: topUi + 40, bottom: sheetPad + (sheetPad ? LIFT + 36 : 24), left: 36, right: 36 }, maxZoom: 16, duration: dur, essential: true });
         }
         pickFitLive = true;
       }
