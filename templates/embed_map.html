@@ -154,7 +154,7 @@
        bar, and the whole listing scrolls inside it (no half / whole steps, no dragging). Phones keep the half card. */
     @media (min-width: 900px) {
       .detail.was-half, .detail.was-half.is-half { top: calc(var(--top-ui, 0px) + 12px); bottom: 12px; left: 12px; right: auto;
-        width: min(420px, 40vw); border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.24);
+        width: min(480px, 44vw); border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.24);
         transform: translateX(calc(-100% - 24px)); }
       .detail.was-half.is-open { transform: none; }
       .detail.was-half .detail__gallery { height: clamp(180px, 28vh, 260px); }
@@ -1163,6 +1163,16 @@
         clearTimeout(closeTimer);
         closeTimer = setTimeout(function () { detailEl.hidden = true; tellPanel(); }, 400);
         tellPage({ type: 'mansfield:panel', open: false });   // closing the listing closes its photos too
+        // The map moved over for the card: now recentre. Back to you + the picks if that's what it was showing,
+        // otherwise the place in the middle of the map. (A walk keeps its own view.)
+        if (cardAt) {
+          var at = cardAt;
+          cardAt = null;
+          if (!route && !walk) {
+            if (pickFitLive) fitPicks(500);
+            else map.easeTo({ center: at, padding: basePad(), duration: 500, essential: true });
+          }
+        }
       }
       detailBack.addEventListener('click', closeDetail);
       document.addEventListener('keydown', function (e) {
@@ -1678,8 +1688,8 @@
             popup.remove();
             setActive(place);
             // Slide the pin into the middle of the map left above the card.
-            var h = mapEl.getBoundingClientRect().height;
-            map.easeTo({ center: [place.lng, place.lat], offset: cardOffset(), duration: 450, essential: true });
+            cardAt = [place.lng, place.lat];
+            map.easeTo({ center: cardAt, offset: cardOffset(), duration: 450, essential: true });
             return;
           }
           if (openPopup && openPopup !== popup) openPopup.remove();
@@ -2705,12 +2715,13 @@
       function basePad() { return { top: topUi, bottom: sheetPad ? sheetPad + LIFT : 0, left: 0, right: 0 }; }
       // Where a tapped pin goes, whatever padding is on: on a phone about a quarter of the way down the map (above the
       // half card); on a wider screen in the middle of the map beside the side panel. The easeTo offset for that.
+      var cardAt = null;          // the place whose card the map moved for: closing the card recentres the map
       function cardOffset() {
         var r = mapEl.getBoundingClientRect(), W = r.width, H = r.height;
         var pd = (map.getPadding && map.getPadding()) || {}, t = pd.top || 0, b = pd.bottom || 0, l = pd.left || 0, rt = pd.right || 0;
         var cx = l + (W - l - rt) / 2, cy = t + (H - t - b) / 2;
         if (sideCard.matches) {
-          var pw = Math.min(420, W * 0.4) + 24;
+          var pw = Math.min(480, W * 0.44) + 24;   // the side panel's width (CSS: min(480px, 44vw)) and its gap
           return [Math.round(pw + (W - pw) / 2 - cx), Math.round(t + (H - t) / 2 - cy)];
         }
         return [Math.round(W / 2 - cx), Math.round(H * 0.23 - cy)];
@@ -2889,8 +2900,8 @@
         if (openPopup) openPopup.remove();
         openDetail(place, false, true);    // a half card: the map stays in view above it
         pickMark(el);
-        var h = mapEl.getBoundingClientRect().height;   // the pin into the middle of the map left above the card
-        map.easeTo({ center: [p.lng, p.lat], offset: cardOffset(), duration: 450, essential: true });
+        cardAt = [p.lng, p.lat];   // the pin into the part of the map the card leaves free
+        map.easeTo({ center: cardAt, offset: cardOffset(), duration: 450, essential: true });
       }
       function paintPickPins(list) {
         var keep = {};
