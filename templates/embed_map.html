@@ -149,6 +149,17 @@
     .detail.was-half:not(.is-half) .detail__x { top: calc(var(--dtop) + 8px); right: 12px; background: rgba(31,37,34,0.08); color: #1f2522; }
     body.ll .detail.was-half:not(.is-half) .detail__x { background: var(--ll-tint); color: var(--ll-forest); }
     .detail__scroll { scroll-behavior: smooth; }
+    /* Wider screens (laptops, iPad landscape): the card opened from a pin is a panel down the left side of the map, not
+       over its bottom half, so the map stays in view beside it. It slides in from the left, sits under the page's top
+       bar, and the whole listing scrolls inside it (no half / whole steps, no dragging). Phones keep the half card. */
+    @media (min-width: 900px) {
+      .detail.was-half, .detail.was-half.is-half { top: calc(var(--top-ui, 0px) + 12px); bottom: 12px; left: 12px; right: auto;
+        width: min(420px, 40vw); border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.24);
+        transform: translateX(calc(-100% - 24px)); }
+      .detail.was-half.is-open { transform: none; }
+      .detail.was-half .detail__gallery { height: clamp(180px, 28vh, 260px); }
+      .detail.was-half .detail__scroll { touch-action: auto; }
+    }
     @media (prefers-reduced-motion: reduce) { .detail { transition: none; } .detail__scroll { scroll-behavior: auto; } }
     .detail__bar { flex: 0 0 auto; padding: 10px 12px; border-bottom: 1px solid #e3e6e4; background: #fff; }
     .detail__back { font: inherit; font-weight: 700; font-size: 13.5px; padding: 7px 14px; border: 0; border-radius: 999px; background: #eef1ef; color: #1c1f1d; cursor: pointer; }
@@ -1077,6 +1088,7 @@
       }
       // Half card: open over the bottom of the map (a tap on a pin), then the whole listing on a pull up or a scroll.
       var detailGrab = document.getElementById('detail-grab');
+      var sideCard = window.matchMedia('(min-width: 900px)');   // the card is a side panel (see the CSS above)
       function setHalf(on) {
         detailEl.classList.toggle('is-half', on);
         if (on) detailScroll.scrollTop = 0;
@@ -1093,7 +1105,7 @@
         function halfTop() { return Math.round(mapH() * 0.46); }   // same as .detail.is-half { top: 46% }
         detailEl.addEventListener('touchstart', function (e) {
           st = null;
-          if (!detailEl.classList.contains('was-half') || !detailEl.classList.contains('is-open') || e.touches.length !== 1) return;
+          if (sideCard.matches || !detailEl.classList.contains('was-half') || !detailEl.classList.contains('is-open') || e.touches.length !== 1) return;
           var half = detailEl.classList.contains('is-half');
           var fromBar = !!e.target.closest('.detail__bar, .detail__grab');
           if (!half && !fromBar && detailScroll.scrollTop > 0) return;   // reading the whole listing: just scroll
@@ -1140,7 +1152,7 @@
         detailEl.addEventListener('touchcancel', letGo);
       })();
       detailScroll.addEventListener('scroll', function () {
-        if (detailEl.classList.contains('is-half') && detailScroll.scrollTop > 12) setHalf(false);
+        if (detailEl.classList.contains('is-half') && detailScroll.scrollTop > 12 && !sideCard.matches) setHalf(false);
       }, { passive: true });
 
       function closeDetail() {
@@ -1667,7 +1679,7 @@
             setActive(place);
             // Slide the pin into the middle of the map left above the card.
             var h = mapEl.getBoundingClientRect().height;
-            map.easeTo({ center: [place.lng, place.lat], offset: [0, aboveCard(h)], duration: 450, essential: true });
+            map.easeTo({ center: [place.lng, place.lat], offset: cardOffset(), duration: 450, essential: true });
             return;
           }
           if (openPopup && openPopup !== popup) openPopup.remove();
@@ -2691,10 +2703,17 @@
       var pickFitLive = false;    // the map is showing you + the picks, and you haven't moved it since
       var LIFT = 44;              // keep things this much higher than the card's edge (Danny: "push it up a little more")
       function basePad() { return { top: topUi, bottom: sheetPad ? sheetPad + LIFT : 0, left: 0, right: 0 }; }
-      // Where a half card's pin goes: about a quarter of the way down the whole map, whatever padding is on.
-      function aboveCard(h) {
-        var pd = (map.getPadding && map.getPadding()) || {}, top = pd.top || 0, bottom = pd.bottom || 0;
-        return Math.round(h * 0.23 - (top + (h - top - bottom) / 2));
+      // Where a tapped pin goes, whatever padding is on: on a phone about a quarter of the way down the map (above the
+      // half card); on a wider screen in the middle of the map beside the side panel. The easeTo offset for that.
+      function cardOffset() {
+        var r = mapEl.getBoundingClientRect(), W = r.width, H = r.height;
+        var pd = (map.getPadding && map.getPadding()) || {}, t = pd.top || 0, b = pd.bottom || 0, l = pd.left || 0, rt = pd.right || 0;
+        var cx = l + (W - l - rt) / 2, cy = t + (H - t - b) / 2;
+        if (sideCard.matches) {
+          var pw = Math.min(420, W * 0.4) + 24;
+          return [Math.round(pw + (W - pw) / 2 - cx), Math.round(t + (H - t) / 2 - cy)];
+        }
+        return [Math.round(W / 2 - cx), Math.round(H * 0.23 - cy)];
       }
       // You and the big pins, in the part of the map above the card. (fitBounds replaces the map's padding with
       // its own, so the full padding goes in here.)
@@ -2871,7 +2890,7 @@
         openDetail(place, false, true);    // a half card: the map stays in view above it
         pickMark(el);
         var h = mapEl.getBoundingClientRect().height;   // the pin into the middle of the map left above the card
-        map.easeTo({ center: [p.lng, p.lat], offset: [0, aboveCard(h)], duration: 450, essential: true });
+        map.easeTo({ center: [p.lng, p.lat], offset: cardOffset(), duration: 450, essential: true });
       }
       function paintPickPins(list) {
         var keep = {};
