@@ -1667,7 +1667,7 @@
             setActive(place);
             // Slide the pin into the middle of the map left above the card.
             var h = mapEl.getBoundingClientRect().height;
-            map.easeTo({ center: [place.lng, place.lat], offset: [0, -Math.round(h * 0.27)], duration: 450, essential: true });
+            map.easeTo({ center: [place.lng, place.lat], offset: [0, aboveCard(h)], duration: 450, essential: true });
             return;
           }
           if (openPopup && openPopup !== popup) openPopup.remove();
@@ -2685,6 +2685,33 @@
       // (The "circle" names are kept so older pages still work: an area is any closed shape.)
       var areaOrigin = null;
       var topUi = 0;              // pixels at the top of the map covered by the page's own buttons
+      // The page's card over the bottom of the map (LocalLane's first page): the map keeps what matters (you, the
+      // suggested pins) in the part you can see above it -- Mapbox's padding moves the middle of the map up there.
+      var sheetPad = 0;           // pixels at the bottom covered by the card (mansfield:insets bottom)
+      var pickFitLive = false;    // the map is showing you + the picks, and you haven't moved it since
+      function basePad() { return { top: topUi, bottom: sheetPad, left: 0, right: 0 }; }
+      // Where a half card's pin goes: about a quarter of the way down the whole map, whatever padding is on.
+      function aboveCard(h) {
+        var pd = (map.getPadding && map.getPadding()) || {}, top = pd.top || 0, bottom = pd.bottom || 0;
+        return Math.round(h * 0.23 - (top + (h - top - bottom) / 2));
+      }
+      // You and the big pins, in the part of the map above the card. (fitBounds replaces the map's padding with
+      // its own, so the full padding goes in here.)
+      function fitPicks(dur) {
+        if (typeof pickPins === 'undefined') return;
+        var pts = Object.keys(pickPins).map(function (k) { return pickPins[k]; })
+          .filter(function (m) { return !m._pick.small; }).map(function (m) { return m.getLngLat(); });
+        if (youMarker) pts.push(youMarker.getLngLat());
+        if (!pts.length) return;
+        if (pts.length === 1) map.easeTo({ center: pts[0], padding: basePad(), duration: dur, essential: true });
+        else {
+          var b = new mapboxgl.LngLatBounds();
+          pts.forEach(function (q) { b.extend(q); });
+          map.fitBounds(b, { padding: { top: topUi + 56, bottom: sheetPad + 24, left: 36, right: 36 }, maxZoom: 16, duration: dur, essential: true });
+        }
+        pickFitLive = true;
+      }
+      map.on('movestart', function (e) { if (e && e.originalEvent) pickFitLive = false; });   // you moved it yourself
       var shape = null;           // {polygon: [[lng, lat], ...] closed, center: [lng, lat], radius: metres to the farthest corner}
       var drawing = false, path = null, lastPt = null;
       var AREA_MIN = 100, AREA_MAX = 20000, AREA_TAP = 500, MAX_POINTS = 240;
@@ -2843,7 +2870,7 @@
         openDetail(place, false, true);    // a half card: the map stays in view above it
         pickMark(el);
         var h = mapEl.getBoundingClientRect().height;   // the pin into the middle of the map left above the card
-        map.easeTo({ center: [p.lng, p.lat], offset: [0, -Math.round(h * 0.27)], duration: 450, essential: true });
+        map.easeTo({ center: [p.lng, p.lat], offset: [0, aboveCard(h)], duration: 450, essential: true });
       }
       function paintPickPins(list) {
         var keep = {};
@@ -2892,6 +2919,7 @@
       window.addEventListener('message', function (e) {
         if (e.source !== window.parent || window.parent === window || !e.data || e.data.type !== 'mansfield:picks') return;
         paintPickPins(e.data.picks);
+        if (e.data.fit && !route && !walk) fitPicks(700);   // fresh picks round you: show you and them above the card
       });
 
       // ---- Video pulses (the media site's walk page, pulses.py there) -----------
@@ -3104,6 +3132,16 @@
           if (mapReady) paintShape(); else map.once('load', function () { paintShape(); });
         } else if (t === 'mansfield:insets') {
           topUi = Math.max(0, Math.min(400, Number(e.data.top) || 0));   // how much of the map's top the page's buttons cover
+          if (e.data.bottom !== undefined) {   // the page's card: half / tucked down (not sent while it's full, hidden or drawing)
+            var nb = Math.max(0, Math.min(Math.round(window.innerHeight * 0.7), Math.round(Number(e.data.bottom) || 0)));
+            if (nb !== sheetPad) {
+              sheetPad = nb;
+              if (route || walk) { /* a walk keeps its own view */ }
+              else if (!mapReady) map.setPadding(basePad());
+              else if (pickFitLive) fitPicks(450);                                // still showing you + the picks: fit them again
+              else map.easeTo({ padding: basePad(), duration: 450, essential: true });   // keep the middle in the middle of what's visible
+            }
+          }
           document.documentElement.style.setProperty('--top-ui', topUi + 'px');
           document.body.classList.toggle('has-top-ui', topUi > 0);
           // side: how far the page's corner buttons (its account button) reach in from the left/right edge
