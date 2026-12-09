@@ -2728,11 +2728,13 @@
       }
       // You and the big pins, in the part of the map above the card. (fitBounds replaces the map's padding with
       // its own, so the full padding goes in here.)
-      function fitPicks(dur) {
+      var fitWithYou = true;      // the page's Saved list fits just the saved places (mansfield:picks you: false)
+      function fitPicks(dur, withYou) {
+        if (withYou !== undefined) fitWithYou = withYou;
         if (typeof pickPins === 'undefined') return;
         var pts = Object.keys(pickPins).map(function (k) { return pickPins[k]; })
           .filter(function (m) { return !m._pick.small; }).map(function (m) { return m.getLngLat(); });
-        if (youMarker) pts.push(youMarker.getLngLat());
+        if (youMarker && fitWithYou) pts.push(youMarker.getLngLat());
         if (!pts.length) return;
         if (pts.length === 1) map.easeTo({ center: pts[0], padding: basePad(), duration: dur, essential: true });
         else {
@@ -2950,7 +2952,7 @@
       window.addEventListener('message', function (e) {
         if (e.source !== window.parent || window.parent === window || !e.data || e.data.type !== 'mansfield:picks') return;
         paintPickPins(e.data.picks);
-        if (e.data.fit && !route && !walk) fitPicks(700);   // fresh picks round you: show you and them above the card
+        if (e.data.fit && !route && !walk) fitPicks(700, e.data.you !== false);   // fresh picks round you (or your saved places): show them above the card
       });
 
       // ---- Video pulses (the media site's walk page, pulses.py there) -----------
