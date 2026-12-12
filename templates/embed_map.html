@@ -154,10 +154,10 @@
        bar, and the whole listing scrolls inside it (no half / whole steps, no dragging). Phones keep the half card. */
     @media (min-width: 900px) {
       .detail.was-half, .detail.was-half.is-half { top: calc(var(--top-ui, 0px) + 12px); bottom: 12px; left: 12px; right: auto;
-        width: min(480px, 44vw); border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.24);
+        width: clamp(420px, 42vw, 640px); border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.24);
         transform: translateX(calc(-100% - 24px)); }
       .detail.was-half.is-open { transform: none; }
-      .detail.was-half .detail__gallery { height: clamp(180px, 28vh, 260px); }
+      .detail.was-half .detail__gallery { height: clamp(200px, 32vh, 340px); }
       .detail.was-half .detail__scroll { touch-action: auto; }
     }
     @media (prefers-reduced-motion: reduce) { .detail { transition: none; } .detail__scroll { scroll-behavior: auto; } }
@@ -2721,7 +2721,7 @@
         var pd = (map.getPadding && map.getPadding()) || {}, t = pd.top || 0, b = pd.bottom || 0, l = pd.left || 0, rt = pd.right || 0;
         var cx = l + (W - l - rt) / 2, cy = t + (H - t - b) / 2;
         if (sideCard.matches) {
-          var pw = Math.min(480, W * 0.44) + 24;   // the side panel's width (CSS: min(480px, 44vw)) and its gap
+          var pw = Math.min(640, Math.max(420, W * 0.42)) + 24;   // the side panel's width (CSS: clamp(420px, 42vw, 640px)) and its gap
           return [Math.round(pw + (W - pw) / 2 - cx), Math.round(t + (H - t) / 2 - cy)];
         }
         return [Math.round(W / 2 - cx), Math.round(H * 0.23 - cy)];
