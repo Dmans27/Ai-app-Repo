@@ -157,6 +157,8 @@
         width: clamp(420px, 42vw, 640px); border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.24);
         transform: translateX(calc(-100% - 24px)); }
       .detail.was-half.is-open { transform: none; }
+      /* the page's list is open on the right (My places on a laptop): the card fills the map to its left, up to the list */
+      body.has-right-ui .detail.was-half, body.has-right-ui .detail.was-half.is-half { width: auto; right: calc(var(--right-ui, 0px) + 12px); }
       .detail.was-half .detail__gallery { height: clamp(200px, 32vh, 340px); }
       .detail.was-half .detail__scroll { touch-action: auto; }
     }
@@ -2015,7 +2017,8 @@
         if (openPopup) openPopup.remove();
         if (e.data.half) {   // the page keeps its list open (My places on a laptop): the side card, and the pin in the map left free
           openDetail(place, false, true);
-          if (isFinite(place.lat) && isFinite(place.lng) && place.lat !== null) {
+          // beside the list the card fills the map's free side, so there's no map left to move the pin into
+          if (!(sideCard.matches && rightUi > 0) && isFinite(place.lat) && isFinite(place.lng) && place.lat !== null) {
             cardAt = [place.lng, place.lat];
             map.easeTo({ center: cardAt, offset: cardOffset(), duration: 450, essential: true });
           }
@@ -3176,6 +3179,8 @@
         } else if (t === 'mansfield:insets') {
           topUi = Math.max(0, Math.min(400, Number(e.data.top) || 0));   // how much of the map's top the page's buttons cover
           rightUi = Math.max(0, Math.min(Math.round(window.innerWidth * 0.7), Math.round(Number(e.data.right) || 0)));   // the page's list on the right
+          document.documentElement.style.setProperty('--right-ui', rightUi + 'px');
+          document.body.classList.toggle('has-right-ui', rightUi > 0);
           if (e.data.bottom !== undefined) {   // the page's card: half / tucked down (not sent while it's full, hidden or drawing)
             var nb = Math.max(0, Math.min(Math.round(window.innerHeight * 0.7), Math.round(Number(e.data.bottom) || 0)));
             if (nb !== sheetPad) {
