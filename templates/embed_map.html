@@ -161,7 +161,10 @@
       body.has-right-ui .detail.was-half, body.has-right-ui .detail.was-half.is-half { width: auto; right: calc(var(--right-ui, 0px) + 12px); }
       /* the photo and the text use the whole card (no centred 760px column), with even margins */
       .detail.was-half .detail__inner { max-width: none; margin: 0; }
-      .detail.was-half .detail__gallery, .detail.was-half.is-half .detail__gallery { height: clamp(220px, 36vh, 420px); }
+      /* the photo keeps a 3:2 shape as the card gets wider (most phone and Google photos are about that shape, so
+         little is cropped away), up to half the screen's height so the text still starts above the fold */
+      .detail.was-half .detail__gallery, .detail.was-half.is-half .detail__gallery { width: 100%; height: auto; aspect-ratio: 3 / 2;
+        min-height: 220px; max-height: 50vh; }
       .detail.was-half .detail__body { padding: 22px 28px 0; gap: 16px; }
       body.ll .detail.was-half .detail__name { font-size: clamp(26px, 2vw, 34px); }
       .detail.was-half .detail__scroll { touch-action: auto; }
