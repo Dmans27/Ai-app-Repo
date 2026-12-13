@@ -1170,7 +1170,7 @@
           cardAt = null;
           if (!route && !walk) {
             if (pickFitLive) fitPicks(500);
-            else map.easeTo({ center: at, padding: basePad(), duration: 500, essential: true });
+            else map.easeTo({ center: at, padding: basePad(), offset: [-Math.round(rightUi / 2), 0], duration: 500, essential: true });   // clear of the page's list
           }
         }
       }
@@ -2013,6 +2013,14 @@
         if (!place.detailUrl && place.id === undefined) place.detailUrl = '/embed/card-detail/' + encodeURIComponent(slug);
         if (!viewerEl.hidden) closeViewer();
         if (openPopup) openPopup.remove();
+        if (e.data.half) {   // the page keeps its list open (My places on a laptop): the side card, and the pin in the map left free
+          openDetail(place, false, true);
+          if (isFinite(place.lat) && isFinite(place.lng) && place.lat !== null) {
+            cardAt = [place.lng, place.lat];
+            map.easeTo({ center: cardAt, offset: cardOffset(), duration: 450, essential: true });
+          }
+          return;
+        }
         openDetail(place);
         var back = String(e.data.back || '').slice(0, 30);
         if (back) detailBack.textContent = '\u2190 ' + back;
@@ -2710,6 +2718,7 @@
       // The page's card over the bottom of the map (LocalLane's first page): the map keeps what matters (you, the
       // suggested pins) in the part you can see above it -- Mapbox's padding moves the middle of the map up there.
       var sheetPad = 0;           // pixels at the bottom covered by the card (mansfield:insets bottom)
+      var rightUi = 0;            // pixels on the right covered by the page's list (My places open beside the map on a laptop)
       var pickFitLive = false;    // the map is showing you + the picks, and you haven't moved it since
       var LIFT = 44;              // keep things this much higher than the card's edge (Danny: "push it up a little more")
       function basePad() { return { top: topUi, bottom: sheetPad ? sheetPad + LIFT : 0, left: 0, right: 0 }; }
@@ -2722,7 +2731,8 @@
         var cx = l + (W - l - rt) / 2, cy = t + (H - t - b) / 2;
         if (sideCard.matches) {
           var pw = Math.min(640, Math.max(420, W * 0.42)) + 24;   // the side panel's width (CSS: clamp(420px, 42vw, 640px)) and its gap
-          return [Math.round(pw + (W - pw) / 2 - cx), Math.round(t + (H - t) / 2 - cy)];
+          var free = Math.max(0, W - pw - rightUi);                  // the map between the side card and the page's list
+          return [Math.round(pw + free / 2 - cx), Math.round(t + (H - t) / 2 - cy)];
         }
         return [Math.round(W / 2 - cx), Math.round(H * 0.23 - cy)];
       }
@@ -2740,7 +2750,7 @@
         else {
           var b = new mapboxgl.LngLatBounds();
           pts.forEach(function (q) { b.extend(q); });
-          map.fitBounds(b, { padding: { top: topUi + 40, bottom: sheetPad + (sheetPad ? LIFT + 36 : 24), left: 36, right: 36 }, maxZoom: 16, duration: dur, essential: true });
+          map.fitBounds(b, { padding: { top: topUi + 40, bottom: sheetPad + (sheetPad ? LIFT + 36 : 24), left: 36, right: 36 + rightUi }, maxZoom: 16, duration: dur, essential: true });
         }
         pickFitLive = true;
       }
@@ -3165,6 +3175,7 @@
           if (mapReady) paintShape(); else map.once('load', function () { paintShape(); });
         } else if (t === 'mansfield:insets') {
           topUi = Math.max(0, Math.min(400, Number(e.data.top) || 0));   // how much of the map's top the page's buttons cover
+          rightUi = Math.max(0, Math.min(Math.round(window.innerWidth * 0.7), Math.round(Number(e.data.right) || 0)));   // the page's list on the right
           if (e.data.bottom !== undefined) {   // the page's card: half / tucked down (not sent while it's full, hidden or drawing)
             var nb = Math.max(0, Math.min(Math.round(window.innerHeight * 0.7), Math.round(Number(e.data.bottom) || 0)));
             if (nb !== sheetPad) {
