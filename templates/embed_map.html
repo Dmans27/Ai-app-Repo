@@ -159,7 +159,11 @@
       .detail.was-half.is-open { transform: none; }
       /* the page's list is open on the right (My places on a laptop): the card fills the map to its left, up to the list */
       body.has-right-ui .detail.was-half, body.has-right-ui .detail.was-half.is-half { width: auto; right: calc(var(--right-ui, 0px) + 12px); }
-      .detail.was-half .detail__gallery { height: clamp(200px, 32vh, 340px); }
+      /* the photo and the text use the whole card (no centred 760px column), with even margins */
+      .detail.was-half .detail__inner { max-width: none; margin: 0; }
+      .detail.was-half .detail__gallery, .detail.was-half.is-half .detail__gallery { height: clamp(220px, 36vh, 420px); }
+      .detail.was-half .detail__body { padding: 22px 28px 0; gap: 16px; }
+      body.ll .detail.was-half .detail__name { font-size: clamp(26px, 2vw, 34px); }
       .detail.was-half .detail__scroll { touch-action: auto; }
     }
     @media (prefers-reduced-motion: reduce) { .detail { transition: none; } .detail__scroll { scroll-behavior: auto; } }
