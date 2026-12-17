@@ -2755,6 +2755,9 @@
         var pts = Object.keys(pickPins).map(function (k) { return pickPins[k]; })
           .filter(function (m) { return !m._pick.small; }).map(function (m) { return m.getLngLat(); });
         if (youMarker && fitWithYou) pts.push(youMarker.getLngLat());
+        if (pts.length && plazaRings && plazaRings.length) plazaRings.forEach(function (r) {   // a plaza: its whole boundary line in view too
+          r.forEach(function (q) { pts.push(new mapboxgl.LngLat(q[0], q[1])); });
+        });
         if (!pts.length) return;
         if (pts.length === 1) map.easeTo({ center: pts[0], padding: basePad(), duration: dur, essential: true });
         else {
@@ -2814,6 +2817,40 @@
           paint: { 'line-color': '#2f5e3a', 'line-width': 4, 'line-emissive-strength': 1 } });
         syncAreaLine();
       }
+      // ---- A plaza's boundary line (LocalLane's /plaza/<slug>, plaza_page.py there) ---------
+      //   page -> map: mansfield:outline {rings: [[[lng, lat], ...], ...]}  (closed rings; [] takes it away)
+      // Drawn under the pins: a dashed forest-green line with a light wash inside, so you can see where
+      // the plaza starts and ends. Numbers only -- anything else in the message is ignored.
+      var plazaRings = [];
+      function paintOutline() {
+        if (!mapReady) return;
+        var data = { type: 'FeatureCollection', features: plazaRings.map(function (r) {
+          return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [r] } }; }) };
+        var src = map.getSource('mansfield-plaza');
+        if (src) { src.setData(data); return; }
+        map.addSource('mansfield-plaza', { type: 'geojson', data: data });
+        map.addLayer({ id: 'mansfield-plaza-fill', type: 'fill', source: 'mansfield-plaza',
+          paint: { 'fill-color': '#2f5e3a', 'fill-opacity': 0.07, 'fill-emissive-strength': 1 } });
+        map.addLayer({ id: 'mansfield-plaza-line', type: 'line', source: 'mansfield-plaza',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#2f5e3a', 'line-width': 3, 'line-dasharray': [2, 1.5], 'line-emissive-strength': 1 } });
+      }
+      map.on('load', paintOutline);
+      window.addEventListener('message', function (e) {
+        if (e.source !== window.parent || window.parent === window || !e.data || e.data.type !== 'mansfield:outline') return;
+        var rings = [];
+        (Array.isArray(e.data.rings) ? e.data.rings : []).slice(0, 5).forEach(function (r) {
+          if (!Array.isArray(r)) return;
+          var pts = r.slice(0, 300).map(function (pt) { return Array.isArray(pt) ? [Number(pt[0]), Number(pt[1])] : null; })
+            .filter(function (pt) { return pt && isFinite(pt[0]) && isFinite(pt[1]) && Math.abs(pt[0]) <= 180 && Math.abs(pt[1]) <= 90; });
+          if (pts.length < 3) return;
+          var a = pts[0], z = pts[pts.length - 1];
+          if (a[0] !== z[0] || a[1] !== z[1]) pts.push([a[0], a[1]]);
+          rings.push(pts);
+        });
+        plazaRings = rings;
+        paintOutline();
+      });
       // ---- Snow over chosen areas (SNOW_ZONES in embed_maps.py) ----------------
       // Mapbox's snow covers the whole screen, so it's switched on only while the middle of the map is
       // inside one of the areas: it fades in when you stop over one, out when you move away, and is

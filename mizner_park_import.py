@@ -2,8 +2,8 @@
 Mizner Park (Boca Raton, FL) importer: every store, restaurant and spot in the plaza
 -----------------------------------------------------------------------------------
 Fills the plaza page (/plaza/mizner-park) with the plaza's businesses from Google. It only
-searches INSIDE the plaza's box in plazas.py (Google is told to stay in that rectangle), so
-nothing from down the street gets in.
+searches inside the rectangle round the plaza's outline in plazas.py, and keeps only places inside
+the boundary line itself, so nothing from down the street gets in.
 
 Unlike the restaurant importers, a plaza map wants every store -- chains and all, any rating
 -- because visitors are looking for "where's the shoe store", not the best-rated one. Offices,
@@ -29,7 +29,7 @@ Usage:
 import os, sys, time, requests, psycopg2
 from slugify import slugify
 
-from plazas import PLAZAS, in_box
+from plazas import in_plaza, plaza
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 GOOGLE_API_KEY = os.environ.get("GOOGLE_MAPS_API_KEY")
@@ -38,7 +38,7 @@ GOOGLE_API_KEY = os.environ.get("GOOGLE_MAPS_API_KEY")
 DRY_RUN = False      # set to False when the list looks good
 
 PLAZA_SLUG = "mizner-park"
-PLAZA = PLAZAS[PLAZA_SLUG]
+PLAZA = plaza(PLAZA_SLUG)
 CITY, STATE = PLAZA["city"], PLAZA["state"]
 BOX = PLAZA["box"]
 
@@ -116,8 +116,8 @@ def where():
               f"north {hi.get('latitude'):.4f}  east {hi.get('longitude'):.4f}")
     print(f"  plazas.py box  south {BOX['south']:.4f}  west {BOX['west']:.4f}  "
           f"north {BOX['north']:.4f}  east {BOX['east']:.4f}")
-    if loc and not in_box(BOX, loc.get("latitude"), loc.get("longitude")):
-        print("  ⚠ Google's centre is OUTSIDE the box in plazas.py -- fix the box before importing.")
+    if loc and not in_plaza(PLAZA, loc.get("latitude"), loc.get("longitude")):
+        print("  ⚠ Google's centre is OUTSIDE the outline in plazas.py -- fix the outline before importing.")
     else:
         print("  ✓ the centre is inside the box. If Google's box is much bigger or smaller, adjust plazas.py.")
 
@@ -153,8 +153,8 @@ def insert_listing(conn, cur, g, term):
     types = set(g.get("types") or [])
     if not name or lat is None or lng is None:
         return False
-    if not in_box(BOX, lat, lng):
-        return False                                    # Google's rectangle is a little loose at the edges
+    if not in_plaza(PLAZA, lat, lng):
+        return False                                    # outside the plaza's boundary line (plazas.py)
     if any(name.lower() == s or name.lower().startswith(s + ",") for s in SKIP_NAMES) or "shopping_mall" in types:
         return False
     if types & SKIP_TYPES or ("finance" in types and "bank" not in types):

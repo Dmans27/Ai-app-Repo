@@ -275,6 +275,8 @@
     var phone = window.matchMedia('(max-width: 860px)');
     var B = P.box;
     var boxBounds = [[B.west, B.south], [B.east, B.north]];
+    var outline = Array.isArray(P.outline) && P.outline.length > 3 ? P.outline
+      : [[B.west, B.south], [B.east, B.south], [B.east, B.north], [B.west, B.north], [B.west, B.south]];
     // On phones the list's rounded top covers the map's bottom edge a little, so leave more room there.
     function pad() { return phone.matches ? { top: 36, bottom: 56, left: 30, right: 30 } : 60; }
 
@@ -284,6 +286,15 @@
       var b = new mapboxgl.LngLatBounds();
       list.forEach(function (p) { b.extend([p.lng, p.lat]); });
       map.fitBounds(b, { padding: pad(), maxZoom: 18.2, duration: 600 });
+    }
+
+    // The whole plaza: its boundary line (and any pin just outside it)
+    function fitPlaza(dur) {
+      if (!map) return;
+      var b = new mapboxgl.LngLatBounds();
+      outline.forEach(function (pt) { b.extend(pt); });
+      places.filter(visible).forEach(function (p) { b.extend([p.lng, p.lat]); });
+      map.fitBounds(b, { padding: pad(), maxZoom: 18.2, duration: dur });
     }
 
     function select(p, from) {
@@ -319,13 +330,12 @@
       });
       map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
       map.on('load', function () {
-        // The plaza's outline, softly shaded, so you can see where it starts and ends
-        var ring = [[B.west, B.south], [B.east, B.south], [B.east, B.north], [B.west, B.north], [B.west, B.south]];
-        map.addSource('plaza', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] } } });
-        map.addLayer({ id: 'plaza-fill', type: 'fill', source: 'plaza', paint: { 'fill-color': '#1c1f1d', 'fill-opacity': 0.04 } });
-        map.addLayer({ id: 'plaza-line', type: 'line', source: 'plaza',
-          paint: { 'line-color': '#1c1f1d', 'line-opacity': 0.35, 'line-width': 1.5, 'line-dasharray': [2, 2] } });
-        if (places.length) fitTo(places);
+        // The plaza's boundary line (its outline in plazas.py), lightly shaded inside, so you can see where it starts and ends
+        map.addSource('plaza', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [outline] } } });
+        map.addLayer({ id: 'plaza-fill', type: 'fill', source: 'plaza', paint: { 'fill-color': '#2f5e3a', 'fill-opacity': 0.07 } });
+        map.addLayer({ id: 'plaza-line', type: 'line', source: 'plaza', layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#2f5e3a', 'line-opacity': 0.85, 'line-width': 2.5, 'line-dasharray': [2, 1.5] } });
+        fitPlaza(0);
       });
       places.forEach(function (p) {
         var m = el('div', 'mk');
@@ -338,7 +348,7 @@
       });
       map.on('click', function () { select(null); });
       fitBtn.hidden = false;
-      fitBtn.addEventListener('click', function () { select(null); fitTo(places.filter(visible)); });
+      fitBtn.addEventListener('click', function () { select(null); fitPlaza(600); });
     }
 
     refresh(false);

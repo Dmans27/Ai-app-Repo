@@ -1,14 +1,14 @@
 """
 Plaza pages: /plaza/<slug> (and /embed/plaza/<slug> for other sites to embed).
 
-One shopping plaza on its own page: the map opens zoomed in on the plaza (its box in
-plazas.py), every published listing inside the box gets a pin with an icon, pills along
+One shopping plaza on its own page: the map opens zoomed in on the plaza with its boundary
+line drawn round it (its outline in plazas.py), every published listing inside the box gets a pin with an icon, pills along
 the top filter by kind (Eat, Coffee & sweets, Drinks, Shop...), and a list of store cards
 sits beside the map (under it on phones). Tapping a pin opens its card; tapping a card
 flies to its pin.
 
 Nothing here writes to the database. The stores come from the directory's own listings,
-so a store added by hand in the admin shows up too, as long as it sits inside the box.
+so a store added by hand in the admin shows up too, as long as it sits inside the line.
 """
 
 import os
@@ -18,7 +18,7 @@ from flask import abort, jsonify, render_template, request, url_for
 from sqlalchemy import text as sql_text
 
 from embed_maps import STYLES, _count, _engine, _rating, _safe_http
-from plazas import in_box, plaza
+from plazas import in_plaza, plaza, ring
 
 MAX_PLAZA_PLACES = 250
 
@@ -77,8 +77,9 @@ def _directions(name, address, place_id):
     return url
 
 
-def plaza_places(app, box):
-    """Every published listing inside the box, as the page's pins and cards."""
+def plaza_places(app, p):
+    """Every published listing inside the plaza's outline, as the page's pins and cards."""
+    box = p["box"]
     sql = ("SELECT id, slug, name, category, address, phone, website, description, latitude, longitude, "
            "google_rating, google_rating_count, place_id, "
            "COALESCE(NULLIF(photo_url, ''), NULLIF(card_image_url, '')) AS photo_url "
@@ -90,7 +91,7 @@ def plaza_places(app, box):
             "s": box["south"], "n": box["north"], "w": box["west"], "e": box["east"], "lim": MAX_PLAZA_PLACES})]
     out = []
     for r in rows:
-        if not in_box(box, r.get("latitude"), r.get("longitude")):
+        if not in_plaza(p, r.get("latitude"), r.get("longitude")):
             continue
         slug = r["slug"]
         has_photo = bool(r.get("place_id") or _safe_http(r.get("photo_url")))
@@ -123,7 +124,7 @@ def register_plaza_routes(app):
         if not p:
             abort(404)
         try:
-            places = plaza_places(app, p["box"])
+            places = plaza_places(app, p)
         except Exception as exc:  # noqa: BLE001
             print(f"[plaza] {slug}: query failed: {exc}", flush=True)
             places = []
@@ -138,7 +139,8 @@ def register_plaza_routes(app):
             "style": STYLES.get(style_key, STYLES["light"]),
             "dark": style_key == "dark",
             "plaza": {"slug": slug, "name": p["name"], "city": p.get("city", ""), "state": p.get("state", ""),
-                      "tagline": p.get("tagline", ""), "box": p["box"]},
+                      "tagline": p.get("tagline", ""), "box": p["box"],
+                      "outline": ring(p["outline"])},
             "places": places,
             "groups": groups,
             "embedded": request.path.startswith("/embed/"),
@@ -154,13 +156,14 @@ def register_plaza_routes(app):
         if not p:
             return jsonify(error="not_found"), 404
         try:
-            places = plaza_places(app, p["box"])
+            places = plaza_places(app, p)
         except Exception as exc:  # noqa: BLE001
             print(f"[plaza] {slug}: query failed: {exc}", flush=True)
             return jsonify(error="unavailable"), 503
         keep = ("slug", "name", "category", "group", "lat", "lng", "address", "rating", "ratingCount")
         reply = jsonify(plaza={"slug": slug, "name": p["name"], "city": p.get("city", ""), "state": p.get("state", ""),
-                               "tagline": p.get("tagline", ""), "box": p["box"]},
+                               "tagline": p.get("tagline", ""), "box": p["box"],
+                               "outline": ring(p["outline"])},
                         places=[{k: x[k] for k in keep} for x in places])
         reply.headers["Cache-Control"] = "public, max-age=300"
         return reply
