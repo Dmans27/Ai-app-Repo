@@ -35,7 +35,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 GOOGLE_API_KEY = os.environ.get("GOOGLE_MAPS_API_KEY")
 
 # ── Try it first without writing anything ──────────────────────────────────
-DRY_RUN = True      # set to False when the list looks good
+DRY_RUN = False      # set to False when the list looks good
 
 PLAZA_SLUG = "mizner-park"
 PLAZA = PLAZAS[PLAZA_SLUG]
