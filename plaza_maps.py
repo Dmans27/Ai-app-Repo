@@ -14,7 +14,7 @@ so a store added by hand in the admin shows up too, as long as it sits inside th
 import os
 import re
 
-from flask import abort, render_template, request, url_for
+from flask import abort, jsonify, render_template, request, url_for
 from sqlalchemy import text as sql_text
 
 from embed_maps import STYLES, _count, _engine, _rating, _safe_http
@@ -145,3 +145,22 @@ def register_plaza_routes(app):
         }
         title = f"{p['name']} map" + (f" · {p['city']}" if p.get("city") else "")
         return render_template("plaza_map.html", payload=payload, title=title)
+
+    @app.get("/embed/plaza-places/<slug>")
+    def plaza_places_json(slug):
+        """The plaza's stores as JSON, for LocalLane's own map (the-sod-father: /plaza/<slug>, plaza_page.py),
+        which shows them like a shared list: its walking map, pins, pills and cards."""
+        p = plaza(slug)
+        if not p:
+            return jsonify(error="not_found"), 404
+        try:
+            places = plaza_places(app, p["box"])
+        except Exception as exc:  # noqa: BLE001
+            print(f"[plaza] {slug}: query failed: {exc}", flush=True)
+            return jsonify(error="unavailable"), 503
+        keep = ("slug", "name", "category", "group", "lat", "lng", "address", "rating", "ratingCount")
+        reply = jsonify(plaza={"slug": slug, "name": p["name"], "city": p.get("city", ""), "state": p.get("state", ""),
+                               "tagline": p.get("tagline", ""), "box": p["box"]},
+                        places=[{k: x[k] for k in keep} for x in places])
+        reply.headers["Cache-Control"] = "public, max-age=300"
+        return reply
