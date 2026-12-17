@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ title }}</title>
+  {# One plaza, every store pinned. Built by plaza_maps.py; the plaza's box lives in plazas.py. #}
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.31.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.31.0/mapbox-gl.js"></script>
+  <style>
+    :root {
+      --bg: #f6f5f1; --panel: #ffffff; --ink: #1c1f1d; --muted: #6b716d; --line: #e6e4de;
+      --chip: #f0efea; --chip-on: #1c1f1d; --chip-on-ink: #ffffff; --shadow: 0 10px 30px rgba(20,24,22,.12);
+      --panel-w: 420px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+    button { font: inherit; color: inherit; }
+
+    .pz { display: flex; height: 100%; }
+    .pz__panel { width: var(--panel-w); flex: none; display: flex; flex-direction: column; background: var(--panel);
+      border-right: 1px solid var(--line); z-index: 2; min-height: 0; }
+    .pz__mapwrap { position: relative; flex: 1; min-width: 0; }
+    #map { position: absolute; inset: 0; }
+
+    .pz__head { padding: 22px 22px 12px; }
+    .pz__eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+    .pz__title { font-size: 26px; line-height: 1.15; margin: 0; font-weight: 700; letter-spacing: -.01em; }
+    .pz__tag { margin: 6px 0 0; color: var(--muted); }
+
+    .pz__tools { padding: 4px 22px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .pz__search { width: 100%; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
+      padding: 0 12px 0 36px; font: inherit; color: var(--ink); outline: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b716d' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-size: 18px; background-position: 11px center; }
+    .pz__search:focus { border-color: #b9b6ad; background-color: #fff; }
+    .pills { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 2px; scrollbar-width: none; }
+    .pills::-webkit-scrollbar { display: none; }
+    .pill { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px 0 10px;
+      border-radius: 999px; border: 1px solid var(--line); background: var(--chip); cursor: pointer; white-space: nowrap;
+      font-weight: 500; transition: background .15s, color .15s, border-color .15s; }
+    .pill svg { width: 16px; height: 16px; fill: none; stroke: var(--c, currentColor); stroke-width: 1.9;
+      stroke-linecap: round; stroke-linejoin: round; }
+    .pill .n { color: var(--muted); font-weight: 400; font-size: 12px; }
+    .pill[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-ink); border-color: var(--chip-on); }
+    .pill[aria-pressed="true"] svg { stroke: currentColor; }
+    .pill[aria-pressed="true"] .n { color: rgba(255,255,255,.7); }
+
+    .pz__count { padding: 10px 22px 4px; color: var(--muted); font-size: 13px; }
+    .list { flex: 1; overflow-y: auto; padding: 4px 12px 24px; min-height: 0; }
+    .empty { padding: 30px 14px; color: var(--muted); text-align: center; }
+
+    .card { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 10px; border-radius: 16px;
+      cursor: pointer; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+    .card[hidden], .empty[hidden] { display: none; }
+    .card:hover { background: var(--bg); }
+    .card.is-on { background: var(--bg); border-color: var(--line); }
+    .card__img { width: 92px; height: 72px; border-radius: 12px; overflow: hidden; background: var(--c);
+      display: flex; align-items: center; justify-content: center; position: relative; }
+    .card__img svg { width: 30px; height: 30px; fill: none; stroke: rgba(255,255,255,.95); stroke-width: 1.7;
+      stroke-linecap: round; stroke-linejoin: round; }
+    .card__img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .card__body { min-width: 0; }
+    .card__name { font-weight: 650; font-size: 15px; margin: 1px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card__meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 8px; }
+    .card__meta .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; margin-right: 5px; vertical-align: 1px; }
+    .card__rate { color: var(--ink); font-weight: 600; }
+    .card__rate small { color: var(--muted); font-weight: 400; }
+    .card__addr { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card__more { grid-column: 1 / -1; display: none; }
+    .card.is-on .card__more { display: block; }
+    .card__about { margin: 2px 2px 10px; color: #3d423f; }
+    .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+    .act { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px;
+      border: 1px solid var(--line); background: #fff; color: var(--ink); text-decoration: none; font-weight: 550; font-size: 13px; }
+    .act--main { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+    /* Pins: a fixed-size dot with the kind's icon. They never grow or shrink as you zoom. */
+    .mk { width: 30px; height: 30px; border-radius: 50%; background: var(--c); border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,.28); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .mk svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .mk.is-on { width: 38px; height: 38px; box-shadow: 0 0 0 4px rgba(255,255,255,.7), 0 4px 12px rgba(0,0,0,.35); z-index: 5; }
+    .mk.is-on svg { width: 20px; height: 20px; }
+    .mk.is-dim { opacity: .35; }
+    .mk-label { pointer-events: none; background: #fff; color: var(--ink); padding: 5px 10px;
+      border-radius: 999px; font-weight: 650; font-size: 13px; box-shadow: var(--shadow); white-space: nowrap; }
+
+    .note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
+      text-align: center; color: var(--muted); background: #e9eceb; z-index: 1; }
+    .note[hidden] { display: none; }
+    .fit { position: absolute; right: 12px; bottom: 34px; z-index: 2; height: 38px; padding: 0 14px; border-radius: 999px;
+      border: 0; background: #fff; box-shadow: var(--shadow); font-weight: 600; cursor: pointer; }
+
+    /* Phones: the map on top, the plaza's stores under it. */
+    @media (max-width: 860px) {
+      .pz { flex-direction: column; height: auto; min-height: 100%; }
+      .pz__mapwrap { order: -1; flex: none; height: 52vh; min-height: 300px; position: sticky; top: 0; z-index: 1; }
+      .pz__panel { width: auto; border-right: 0; border-radius: 20px 20px 0 0; margin-top: -18px; z-index: 2;
+        box-shadow: 0 -8px 24px rgba(0,0,0,.08); }
+      .pz__head { padding: 18px 16px 8px; }
+      .pz__title { font-size: 22px; }
+      .pz__tools { padding: 4px 16px 10px; position: sticky; top: 0; z-index: 3; }
+      .pz__count { padding: 10px 16px 4px; }
+      .list { overflow: visible; padding: 4px 6px 40px; }
+      .fit { bottom: 30px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="pz" id="pz">
+    <aside class="pz__panel">
+      <header class="pz__head">
+        <p class="pz__eyebrow" id="where"></p>
+        <h1 class="pz__title" id="name"></h1>
+        <p class="pz__tag" id="tag"></p>
+      </header>
+      <div class="pz__tools">
+        <input class="pz__search" id="q" type="search" placeholder="Find a store" autocomplete="off" aria-label="Find a store">
+        <div class="pills" id="pills" role="toolbar" aria-label="Filter by kind"></div>
+      </div>
+      <div class="pz__count" id="count" aria-live="polite"></div>
+      <div class="list" id="list"></div>
+    </aside>
+    <div class="pz__mapwrap">
+      <div id="map" aria-label="Map of the plaza"></div>
+      <div class="note" id="note" hidden></div>
+      <button class="fit" id="fit" type="button" hidden>Whole plaza</button>
+    </div>
+  </div>
+
+  <script id="data" type="application/json">{{ payload|tojson }}</script>
+  <script>
+  (function () {
+    var data = JSON.parse(document.getElementById('data').textContent);
+    var P = data.plaza, places = data.places || [], groups = data.groups || [];
+    var colors = {}; groups.forEach(function (g) { colors[g.key] = g.color; });
+
+    // Line icons, one per kind (fixed markup, never place data).
+    var ICONS = {
+      all: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+      eat: '<path d="M4.5 11a7.5 6 0 0 1 15 0z"/><path d="M3.5 14.5h17"/><path d="M5 17.5h14a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5z"/>',
+      sweets: '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5v2.5M12 3.5v2.5"/>',
+      drinks: '<path d="M4.5 4.5h15L12 13z"/><path d="M12 13v6.5M8 19.5h8"/>',
+      shop: '<path d="M5 8.5h14l-1 11.5H6z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+      beauty: '<path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+      see: '<path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.3"/>',
+      more: '<path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'
+    };
+    function icon(key) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[key] || ICONS.more) + '</svg>'; }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+
+    document.getElementById('where').textContent = [P.city, P.state].filter(Boolean).join(', ');
+    document.getElementById('name').textContent = P.name;
+    document.getElementById('tag').textContent = P.tagline || '';
+
+    // ── Pills ────────────────────────────────────────────────────────────
+    var active = 'all', query = '', selected = null;
+    var pillsBox = document.getElementById('pills');
+    function addPill(key, label, n, color) {
+      var b = el('button', 'pill');
+      b.type = 'button';
+      b.dataset.key = key;
+      b.style.setProperty('--c', color || 'currentColor');
+      b.setAttribute('aria-pressed', key === active ? 'true' : 'false');
+      b.innerHTML = icon(key);
+      b.appendChild(el('span', '', label));
+      b.appendChild(el('span', 'n', String(n)));
+      b.addEventListener('click', function () { active = key; refresh(true); });
+      pillsBox.appendChild(b);
+    }
+    if (places.length) {
+      addPill('all', 'All', places.length, null);
+      groups.forEach(function (g) { addPill(g.key, g.label, g.count, g.color); });
+    }
+
+    // ── Cards ────────────────────────────────────────────────────────────
+    var list = document.getElementById('list');
+    places.forEach(function (p, i) {
+      p.i = i;
+      var c = el('article', 'card');
+      c.style.setProperty('--c', colors[p.group] || '#2f9e7e');
+      c.tabIndex = 0;
+      var img = el('div', 'card__img');
+      img.innerHTML = icon(p.group);
+      if (p.photo) {
+        var im = new Image();
+        im.alt = ''; im.loading = 'lazy'; im.decoding = 'async';
+        im.onerror = function () { im.remove(); };
+        im.src = p.photo;
+        img.appendChild(im);
+      }
+      c.appendChild(img);
+      var body = el('div', 'card__body');
+      body.appendChild(el('h3', 'card__name', p.name));
+      var meta = el('div', 'card__meta');
+      var kind = el('span', '', p.category || 'Store');
+      kind.insertBefore(el('i', 'dot'), kind.firstChild);
+      meta.appendChild(kind);
+      if (p.rating) {
+        var r = el('span', 'card__rate', '★ ' + p.rating.toFixed(1) + ' ');
+        if (p.ratingCount) r.appendChild(el('small', '', '(' + p.ratingCount.toLocaleString() + ')'));
+        meta.appendChild(r);
+      }
+      body.appendChild(meta);
+      if (p.address) body.appendChild(el('div', 'card__addr', p.address));
+      c.appendChild(body);
+
+      var more = el('div', 'card__more');
+      if (p.about) more.appendChild(el('p', 'card__about', p.about));
+      var acts = el('div', 'acts');
+      function link(label, href, main) {
+        if (!href) return;
+        var a = el('a', 'act' + (main ? ' act--main' : ''), label);
+        a.href = href; a.target = '_blank'; a.rel = 'noopener';
+        a.addEventListener('click', function (e) { e.stopPropagation(); });
+        acts.appendChild(a);
+      }
+      link('Directions', p.directions, true);
+      link('Website', p.website);
+      if (p.phone) link('Call', 'tel:' + p.phone.replace(/[^\d+]/g, ''));
+      link('Details', p.page);
+      more.appendChild(acts);
+      c.appendChild(more);
+
+      c.addEventListener('click', function () { select(p, 'card'); });
+      c.addEventListener('keydown', function (e) { if (e.key === 'Enter') select(p, 'card'); });
+      p.card = c;
+      list.appendChild(c);
+    });
+
+    var emptyNote = el('div', 'empty');
+    list.appendChild(emptyNote);
+
+    function visible(p) {
+      if (active !== 'all' && p.group !== active) return false;
+      if (query && (p.name + ' ' + p.category).toLowerCase().indexOf(query) < 0) return false;
+      return true;
+    }
+
+    function refresh(fromPill) {
+      var shown = 0;
+      places.forEach(function (p) {
+        var on = visible(p);
+        p.card.hidden = !on;
+        if (p.marker) p.marker.getElement().style.display = on ? '' : 'none';
+        if (on) shown++;
+      });
+      Array.prototype.forEach.call(pillsBox.children, function (b) {
+        b.setAttribute('aria-pressed', b.dataset.key === active ? 'true' : 'false');
+      });
+      if (selected && !visible(selected)) select(null);
+      document.getElementById('count').textContent = places.length
+        ? shown + (shown === 1 ? ' place' : ' places') + (active === 'all' && !query ? ' in ' + P.name : '')
+        : '';
+      emptyNote.hidden = shown > 0;
+      emptyNote.textContent = places.length ? 'Nothing matches that.' : 'No stores in ' + P.name + ' yet.';
+      if (fromPill && map && shown) fitTo(places.filter(visible));
+    }
+
+    document.getElementById('q').addEventListener('input', function (e) {
+      query = e.target.value.trim().toLowerCase();
+      refresh(false);
+    });
+
+    // ── Map ──────────────────────────────────────────────────────────────
+    var map = null, label = null;
+    var note = document.getElementById('note'), fitBtn = document.getElementById('fit');
+    var phone = window.matchMedia('(max-width: 860px)');
+    var B = P.box;
+    var boxBounds = [[B.west, B.south], [B.east, B.north]];
+    // On phones the list's rounded top covers the map's bottom edge a little, so leave more room there.
+    function pad() { return phone.matches ? { top: 36, bottom: 56, left: 30, right: 30 } : 60; }
+
+    function fitTo(list) {
+      if (!map) return;
+      if (!list.length) { map.fitBounds(boxBounds, { padding: pad(), duration: 600 }); return; }
+      var b = new mapboxgl.LngLatBounds();
+      list.forEach(function (p) { b.extend([p.lng, p.lat]); });
+      map.fitBounds(b, { padding: pad(), maxZoom: 18.2, duration: 600 });
+    }
+
+    function select(p, from) {
+      if (selected) {
+        selected.card.classList.remove('is-on');
+        if (selected.marker) selected.marker.getElement().classList.remove('is-on');
+      }
+      if (label) { label.remove(); label = null; }
+      selected = p;
+      if (!p) return;
+      p.card.classList.add('is-on');
+      if (p.marker) p.marker.getElement().classList.add('is-on');
+      if (map) {
+        label = new mapboxgl.Marker({ element: el('div', 'mk-label', p.name), anchor: 'bottom', offset: [0, -24] })
+          .setLngLat([p.lng, p.lat]).addTo(map);
+        map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 17.6), duration: 500 });
+      }
+      if (from === 'pin') {
+        p.card.scrollIntoView({ behavior: 'smooth', block: phone.matches ? 'center' : 'nearest' });
+      } else if (phone.matches) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    if (!window.mapboxgl || !data.token) {
+      note.textContent = data.token ? 'The map couldn\u2019t load.' : 'The map needs MAPBOX_TOKEN on the server.';
+      note.hidden = false;
+    } else {
+      mapboxgl.accessToken = data.token;
+      map = new mapboxgl.Map({
+        container: 'map', style: data.style, bounds: boxBounds,
+        fitBoundsOptions: { padding: pad() }, attributionControl: true, pitchWithRotate: false
+      });
+      map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+      map.on('load', function () {
+        // The plaza's outline, softly shaded, so you can see where it starts and ends
+        var ring = [[B.west, B.south], [B.east, B.south], [B.east, B.north], [B.west, B.north], [B.west, B.south]];
+        map.addSource('plaza', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] } } });
+        map.addLayer({ id: 'plaza-fill', type: 'fill', source: 'plaza', paint: { 'fill-color': '#1c1f1d', 'fill-opacity': 0.04 } });
+        map.addLayer({ id: 'plaza-line', type: 'line', source: 'plaza',
+          paint: { 'line-color': '#1c1f1d', 'line-opacity': 0.35, 'line-width': 1.5, 'line-dasharray': [2, 2] } });
+        if (places.length) fitTo(places);
+      });
+      places.forEach(function (p) {
+        var m = el('div', 'mk');
+        m.style.setProperty('--c', colors[p.group] || '#2f9e7e');
+        m.setAttribute('role', 'button');
+        m.setAttribute('aria-label', p.name);
+        m.innerHTML = icon(p.group);
+        m.addEventListener('click', function (e) { e.stopPropagation(); select(p, 'pin'); });
+        p.marker = new mapboxgl.Marker({ element: m, anchor: 'center' }).setLngLat([p.lng, p.lat]).addTo(map);
+      });
+      map.on('click', function () { select(null); });
+      fitBtn.hidden = false;
+      fitBtn.addEventListener('click', function () { select(null); fitTo(places.filter(visible)); });
+    }
+
+    refresh(false);
+  })();
+  </script>
+</body>
+</html>

@@ -9017,6 +9017,10 @@ def admin_ai_generate(page_id):
 from embed_maps import register_embed_routes
 register_embed_routes(app, SavedList, query_one)
 
+# One shopping plaza on its own page, every store pinned: /plaza/<slug> (plaza_maps.py; plazas are in plazas.py)
+from plaza_maps import register_plaza_routes
+register_plaza_routes(app)
+
 
 # -----------------------
 # Run
