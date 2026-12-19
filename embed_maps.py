@@ -90,7 +90,8 @@ DEFAULT_ALLOWED_ORIGINS = "https://the-sod-father.onrender.com https://locallane
 # ?style=light|dark|streets|mansfield (anything else falls back to light).
 # "mansfield" is Danny's own walking style from Mapbox Studio, used for walking
 # routes; MAPBOX_WALK_STYLE in Render can point it at a different published style.
-_DEFAULT_WALK_STYLE = "mapbox://styles/dmans27/cmk8opaya000g01s05w2006oc"
+_DEFAULT_WALK_STYLE = "mapbox://styles/dmans27/cmx079opu00wf01r8606pe0al"   # "Danny's Dark Map" (Dec 2026)
+_LIGHT_BOX_STYLE = "mapbox://styles/dmans27/cmk8opaya000g01s05w2006oc"      # the earlier light "Light-Box" (Matcha Paper colours go on this one)
 _walk_style = (os.environ.get("MAPBOX_WALK_STYLE") or "").strip()
 # Studio's Share panel also offers https:// links (".../styles/v1/<user>/<style id>.html?..." or
 # ".../styles/v1/<user>/<style id>"): accept those too, as the mapbox://styles/<user>/<style id> they point at.
@@ -2057,7 +2058,7 @@ def _matcha_paper():
         return True
     if forced in ("off", "0", "false", "no"):
         return False
-    return STYLES["mansfield"] == _DEFAULT_WALK_STYLE
+    return STYLES["mansfield"] == _LIGHT_BOX_STYLE
 
 
 def _render(title, places, open_url, req, cards_min_zoom=None, extra=None):
