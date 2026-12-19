@@ -1456,6 +1456,57 @@
         });
       }
 
+      // ---- 3D on LocalLane's walk map (style=mansfield) -------------------------------
+      // Buildings rise up in 3D from street level (zoom 14.5+), and the map opens slightly tilted so you can see
+      // them; tilt with two fingers (or right-drag on a computer) to go flat again. A Mapbox Standard style draws
+      // its own 3D buildings, trees and landmarks; a classic Studio style (like the dark map) gets buildings
+      // added from Mapbox Streets here, in colours to suit a dark or light map.
+      var WALK_3D = WALK_MAP && !/(^|[?&])flat=1(&|$)/.test(location.search);
+      var WALK_TILT = 45;
+      if (WALK_3D) {
+        map.on('style.load', function () {
+          var st = map.getStyle() || {};
+          var imports = st.imports || [];
+          if (imports.length) {             // Standard: switch its own 3D on
+            imports.forEach(function (i) {
+              ['show3dObjects', 'show3dTrees', 'show3dFacades', 'showLandmarkIcons'].forEach(function (k) {
+                try { map.setConfigProperty(i.id, k, true); } catch (e) {}
+              });
+            });
+            return;
+          }
+          if (map.getLayer('ll-3d-buildings')) return;
+          var src = Object.keys(st.sources || {}).filter(function (k) {
+            var s = st.sources[k]; return s.type === 'vector' && /mapbox-streets-v8/.test(String(s.url || ''));
+          })[0];
+          if (!src) return;                 // a style without Mapbox Streets: nothing to build from
+          // Darker blocks on a dark map, warm paper ones on a light map (from the style's background colour)
+          var dark = false;
+          (st.layers || []).some(function (l) {
+            if (l.type !== 'background') return false;
+            var c = String((l.paint || {})['background-color'] || '');
+            var m = c.match(/^#([0-9a-f]{6})$/i), rgb = c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/i), hsl = c.match(/hsla?\([\d.]+,\s*[\d.]+%,\s*([\d.]+)%/i);
+            if (m) { var n = parseInt(m[1], 16); dark = ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 3 < 110; }
+            else if (rgb) dark = (+rgb[1] + +rgb[2] + +rgb[3]) / 3 < 110;
+            else if (hsl) dark = +hsl[1] < 40;
+            return true;
+          });
+          var firstLabel = (st.layers || []).filter(function (l) { return l.type === 'symbol'; })[0];
+          map.addLayer({
+            id: 'll-3d-buildings', type: 'fill-extrusion', source: src, 'source-layer': 'building', minzoom: 14.5,
+            filter: ['==', ['get', 'extrude'], 'true'],
+            paint: {
+              'fill-extrusion-color': dark ? '#2c332f' : '#e6dfd1',
+              'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.2, ['get', 'height']],
+              'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.2, ['get', 'min_height']],
+              'fill-extrusion-opacity': dark ? 0.9 : 0.8,
+              'fill-extrusion-vertical-gradient': true
+            }
+          }, firstLabel ? firstLabel.id : undefined);
+        });
+        map.once('load', function () { if (map.getPitch() < 5) map.easeTo({ pitch: WALK_TILT, duration: 0 }); });
+      }
+
       map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
       // Full screen the whole page (not just the map) so the
       // place cards stay visible when it is full screen.
