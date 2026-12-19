@@ -1453,6 +1453,9 @@
         style: data.style,
         center: data.center || [places[0].lng, places[0].lat],   // an explore map opens at its own spot
         zoom: data.zoom || 11,
+        // LocalLane's walk map opens a little tilted so its 3D buildings show (?flat=1 for a flat map). Set here, at
+        // the start, so it can never cut short the page's first move (fitting the map to its places).
+        pitch: WALK_MAP && !/(^|[?&])flat=1(&|$)/.test(location.search) ? 45 : 0,
         // Inside an article: two fingers / ctrl+scroll move the map, one finger scrolls the page.
         // On its own page, or filling the screen behind a story, one finger moves the map.
         cooperativeGestures: window.parent !== window && !STORY_MODE
@@ -1488,7 +1491,6 @@
       // its own 3D buildings, trees and landmarks; a classic Studio style (like the dark map) gets buildings
       // added from Mapbox Streets here, in colours to suit a dark or light map.
       var WALK_3D = WALK_MAP && !/(^|[?&])flat=1(&|$)/.test(location.search);
-      var WALK_TILT = 45;
       if (WALK_3D) {
         map.on('style.load', function () {
           var st = map.getStyle() || {};
@@ -1530,7 +1532,6 @@
             }
           }, firstLabel ? firstLabel.id : undefined);
         });
-        map.once('load', function () { if (map.getPitch() < 5) map.easeTo({ pitch: WALK_TILT, duration: 0 }); });
       }
 
       map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
@@ -2935,6 +2936,7 @@
       var SNOW = Array.isArray(data.snow) ? data.snow : [];
       var snowLevel = 0, snowGoal = 0, snowRaf = 0;
       function paintSnow(v) {
+        v = Math.max(0, Math.min(1, v || 0));
         try {
           map.setSnow({
             density: ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.55 * v, 16, 0.85 * v],
