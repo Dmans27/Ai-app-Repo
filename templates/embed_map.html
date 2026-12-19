@@ -616,6 +616,16 @@
     .map-dark .pgrp { background: #fff; color: #1f2522; border-color: var(--gc, #6cc28a); box-shadow: 0 0 10px rgba(255, 255, 255, 0.25), 0 2px 6px rgba(0, 0, 0, 0.5); }
     .map-dark .pgrp::after { border-color: #fff; opacity: 0.35; }
     .pgrp.is-new { animation: ppin-in 0.2s ease-out; }
+    /* LocalLane on a dark map (body.ll.map-dark): the place card and the map's own buttons go dark too --
+       charcoal paper, cream text, matcha for what was forest green -- so the card and the map look like one design. */
+    body.ll.map-dark { --ll-paper: #1b201d; --ll-card: #232925; --ll-ink: #ecebe4; --ll-quiet: #a9b1ab; --ll-line: rgba(255,255,255,0.1);
+      --ll-forest: #9cc77f; --ll-tint: rgba(156,199,127,0.14); --ll-bamboo: #d9a86a; --ll-bamboo-dark: #e0b77f; }
+    body.ll.map-dark .detail__actions a, body.ll.map-dark .detail__actions button, body.ll.map-dark .detail__tag,
+    body.ll.map-dark .walkarrive__row button { background: #262c28; color: var(--ll-ink); }
+    body.ll.map-dark .detail__actions a.is-primary { background: #9cc77f; color: #131a15; }
+    body.ll.map-dark .stars { color: rgba(255,255,255,0.2); }
+    body.ll.map-dark .filters__pill { background: rgba(35,41,37,0.92); }
+    body.ll.map-dark .card { box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
 
     /* ══ LocalLane's look (style=mansfield, body.ll): light paper everywhere, forest green for the main
        action, bamboo for stop numbers, Source Serif for names. Only on LocalLane's maps; the directory's own
@@ -3015,6 +3025,7 @@
         pickOn = el || null;   // the inner .ppin; its .ppin-m marker comes to the front
         if (pickOn) { pickOn.classList.add('is-on'); pickOn.parentNode && pickOn.parentNode.classList.add('is-on'); }
         if (typeof queueGroups === 'function') queueGroups();   // the open pin always shows on its own
+        if (!el && typeof lightPlace === 'function') lightPlace(null);   // card closed: the building goes back to normal
       }
       function openPick(p, el) {
         var place = places.filter(function (x) { return x.listing === p.listing; })[0] || {
@@ -3027,6 +3038,7 @@
         if (openPopup) openPopup.remove();
         openDetail(place, false, true);    // a half card: the map stays in view above it
         pickMark(el);
+        lightPlace(p);                     // its building glows (3D walk map)
         cardAt = [p.lng, p.lat];   // the pin into the part of the map the card leaves free
         map.easeTo({ center: cardAt, offset: cardOffset(), duration: 450, essential: true });
       }
@@ -3070,12 +3082,65 @@
       map.on('style.load', function () {
         mapDark = styleIsDark();
         document.body.classList.toggle('map-dark', mapDark);
+        // the page around the map (LocalLane) dresses its own card to match (mansfield:map-theme)
+        if (window.parent !== window) { try { window.parent.postMessage({ type: 'mansfield:map-theme', dark: mapDark }, '*'); } catch (e) {} }
+        litBuilding = null;   // a new style has no highlight layer yet
         Object.keys(pickPins).forEach(function (k) {   // repaint the pins already on the map
           var m = pickPins[k], c = pickColor(m._pick), inner = m.getElement().firstChild;
           if (c) inner.style.setProperty('--pc', c); else inner.style.removeProperty('--pc');
         });
         groupPicks();
       });
+
+      // ---- The open place's building lights up in its colour (3D walk map) ----
+      // When a pin's card opens, the 3D building it's in (or the nearest one) glows in the place's colour, so you can
+      // see which door it is. Only where the 3D buildings are on (ll-3d-buildings, from zoom 14.5); it waits for the
+      // map to stop moving, and tries again after later moves until it finds the building.
+      var litFor = null, litBuilding = null;
+      function inRing(ring, x, y) {
+        var inside = false;
+        for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+          if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+        }
+        return inside;
+      }
+      function holds(f, ll) {
+        var g = f.geometry || {}, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+        return polys.some(function (pl) { return pl && pl[0] && inRing(pl[0], ll[0], ll[1]); });
+      }
+      function clearBuilding() {
+        litBuilding = null;
+        if (map.getLayer('ll-3d-building-on')) map.setFilter('ll-3d-building-on', ['==', ['id'], -1]);
+      }
+      function lightBuilding() {
+        if (!litFor || litBuilding !== null || !map.getLayer('ll-3d-buildings') || map.getZoom() < 14.5) return;
+        var pt = map.project(litFor.ll);
+        var feats = map.queryRenderedFeatures([[pt.x - 20, pt.y - 20], [pt.x + 20, pt.y + 20]], { layers: ['ll-3d-buildings'] });
+        if (!feats.length) return;
+        var pick = feats.filter(function (f) { return holds(f, litFor.ll); })[0] || feats[0];
+        if (pick.id === undefined || pick.id === null) return;
+        litBuilding = pick.id;
+        var filter = ['==', ['id'], pick.id];
+        if (!map.getLayer('ll-3d-building-on')) {
+          var firstLabel = ((map.getStyle() || {}).layers || []).filter(function (l) { return l.type === 'symbol'; })[0];
+          map.addLayer({
+            id: 'll-3d-building-on', type: 'fill-extrusion', source: map.getLayer('ll-3d-buildings').source, 'source-layer': 'building',
+            minzoom: 14.5, filter: filter,
+            paint: { 'fill-extrusion-color': litFor.color, 'fill-extrusion-height': ['+', ['get', 'height'], 0.5],
+                     'fill-extrusion-base': ['get', 'min_height'], 'fill-extrusion-opacity': 0.95, 'fill-extrusion-vertical-gradient': true }
+          }, firstLabel ? firstLabel.id : undefined);
+        } else {
+          map.setFilter('ll-3d-building-on', filter);
+          map.setPaintProperty('ll-3d-building-on', 'fill-extrusion-color', litFor.color);
+        }
+      }
+      function lightPlace(p) {
+        clearBuilding();
+        litFor = p ? { ll: [p.lng, p.lat], color: pickColor(p) || (mapDark ? '#9cc77f' : '#2f5e3a') } : null;
+        if (litFor) map.once('moveend', lightBuilding);
+      }
+      map.on('moveend', function () { if (litFor && litBuilding === null) lightBuilding(); });
 
       // ---- Groups: pins that would overlap become one bubble with a count ----
       // Worked out on screen after each move or zoom (and when the pins change): pins closer than GROUP_PX to each
