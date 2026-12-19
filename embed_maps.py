@@ -2051,6 +2051,15 @@ def _snow_zones():
     return out[:20]
 
 
+def _matcha_paper():
+    forced = (os.environ.get("MAPBOX_MATCHA_PAPER") or "").strip().lower()
+    if forced in ("on", "1", "true", "yes"):
+        return True
+    if forced in ("off", "0", "false", "no"):
+        return False
+    return STYLES["mansfield"] == _DEFAULT_WALK_STYLE
+
+
 def _render(title, places, open_url, req, cards_min_zoom=None, extra=None):
     style_key = req.args.get("style", "light")
     style = STYLES.get(style_key, STYLES["light"])
@@ -2066,6 +2075,10 @@ def _render(title, places, open_url, req, cards_min_zoom=None, extra=None):
         "places": places,
         "cardsMinZoom": cards_min_zoom,
         "snow": _snow_zones() if style_key == "mansfield" else [],
+        # LocalLane's "Matcha Paper" colours (embed_map.html) go on top of the built-in walking style only:
+        # a style of your own from Studio (MAPBOX_WALK_STYLE) shows with its own colours.
+        # MAPBOX_MATCHA_PAPER=on/off in Render forces it either way.
+        "recolor": _matcha_paper(),
     }
     payload.update(extra or {})
     return render_template("embed_map.html", payload=payload, title=title)

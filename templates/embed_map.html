@@ -1445,7 +1445,7 @@
         colorRoadLabels: '#6E7570', colorPlaceLabels: '#4A524C', colorPointOfInterestLabels: '#8A6A3C', colorAdminBoundaries: '#C9C2B4',
         densityPointOfInterestLabels: 2
       };
-      if (document.body.classList.contains('ll')) {
+      if (document.body.classList.contains('ll') && data.recolor !== false) {   // not over a Studio style of Danny's own (embed_maps._matcha_paper)
         map.on('style.load', function () {
           var imports = (map.getStyle() && map.getStyle().imports) || [];
           var base = imports.filter(function (i) { return /mapbox\/standard/.test(String(i.url || '')); })[0] || imports[0];
