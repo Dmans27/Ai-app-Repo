@@ -626,6 +626,15 @@
     body.ll.map-dark .stars { color: rgba(255,255,255,0.2); }
     body.ll.map-dark .filters__pill { background: rgba(35,41,37,0.92); }
     body.ll.map-dark .card { box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
+    body.ll.map-dark .detail__meta { color: var(--ll-quiet); }
+    body.ll.map-dark .detail__open.is-open { color: #7fd1a3; }
+    body.ll.map-dark .detail__open.is-closed { color: #ff8a7f; }
+    body.ll.map-dark .detail__rating { color: #e8b75a; }
+    body.ll.map-dark .detail__pf { background: rgba(156,199,127,0.1); border-color: rgba(156,199,127,0.28); color: var(--ll-ink); }
+    body.ll.map-dark .detail__pf-head, body.ll.map-dark .detail__pf-report { color: #9cc77f; }
+    body.ll.map-dark .detail__pf-warn { color: var(--ll-quiet); }
+    body.ll.map-dark .detail__pf--none { background: transparent; border-color: rgba(255,255,255,0.18); }
+    body.ll.map-dark .detail__tag--mine { background: rgba(156,199,127,0.12); border-color: rgba(156,199,127,0.3); }
 
     /* ══ LocalLane's look (style=mansfield, body.ll): light paper everywhere, forest green for the main
        action, bamboo for stop numbers, Source Serif for names. Only on LocalLane's maps; the directory's own
@@ -1491,6 +1500,16 @@
       // its own 3D buildings, trees and landmarks; a classic Studio style (like the dark map) gets buildings
       // added from Mapbox Streets here, in colours to suit a dark or light map.
       var WALK_3D = WALK_MAP && !/(^|[?&])flat=1(&|$)/.test(location.search);
+      // Mapbox's fitBounds lays the map flat unless told otherwise; on the walk map every fit keeps the tilt instead.
+      if (WALK_3D) {
+        var fitFlat = map.fitBounds.bind(map);
+        map.fitBounds = function (bounds, opts, data) {
+          opts = Object.assign({}, opts || {});
+          if (opts.pitch === undefined) opts.pitch = map.getPitch();
+          if (opts.bearing === undefined) opts.bearing = map.getBearing();
+          return fitFlat(bounds, opts, data);
+        };
+      }
       if (WALK_3D) {
         map.on('style.load', function () {
           var st = map.getStyle() || {};
@@ -2841,7 +2860,7 @@
         else {
           var b = new mapboxgl.LngLatBounds();
           pts.forEach(function (q) { b.extend(q); });
-          map.fitBounds(b, { padding: { top: topUi + 40, bottom: sheetPad + (sheetPad ? LIFT + 36 : 24), left: 36, right: 36 + rightUi }, maxZoom: 16, duration: dur, essential: true });
+          map.fitBounds(b, { padding: { top: topUi + 40, bottom: sheetPad + (sheetPad ? LIFT + 36 : 24), left: 36, right: 36 + rightUi }, maxZoom: 17, duration: dur, essential: true });
         }
         pickFitLive = true;
       }
