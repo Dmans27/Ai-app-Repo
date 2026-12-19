@@ -600,6 +600,22 @@
     .ppin.is-new { animation: ppin-in 0.25s ease-out; }   /* fades in where it stands: no movement, no size change */
     @keyframes ppin-in { from { opacity: 0; } to { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .ppin.is-new { animation: none; } }
+    /* On a dark map (body.map-dark, set from the style's background): the colours come brighter (from JS), the open
+       pin glows white instead of turning near-black (which would vanish on dark grey). Same size, same spot. */
+    .map-dark .ppin.is-on, .map-dark .ppin-small.is-on { --pp: var(--pc, #6cc28a); }
+    .map-dark .ppin.is-on { filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.45)); }
+    .map-dark .ppin-small.is-on { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 0 12px rgba(255, 255, 255, 0.5); }
+    .map-dark .ppin { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55)); }
+    /* Groups: where pins would sit on top of each other, one round bubble with how many are there. Tap it to zoom in;
+       they split apart as you get closer (all separate from zoom 18). */
+    .pgrp-m { width: 40px; height: 40px; cursor: pointer; -webkit-tap-highlight-color: transparent; z-index: 2; }
+    .pgrp { width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      background: #1f2522; color: #fff; border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      font: 700 14px/1 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; position: relative; }
+    .pgrp::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--gc, #2f5e3a); opacity: 0.55; }
+    .map-dark .pgrp { background: #fff; color: #1f2522; border-color: var(--gc, #6cc28a); box-shadow: 0 0 10px rgba(255, 255, 255, 0.25), 0 2px 6px rgba(0, 0, 0, 0.5); }
+    .map-dark .pgrp::after { border-color: #fff; opacity: 0.35; }
+    .pgrp.is-new { animation: ppin-in 0.2s ease-out; }
 
     /* ══ LocalLane's look (style=mansfield, body.ll): light paper everywhere, forest green for the main
        action, bamboo for stop numbers, Source Serif for names. Only on LocalLane's maps; the directory's own
@@ -2998,6 +3014,7 @@
         if (pickOn) { pickOn.classList.remove('is-on'); pickOn.parentNode && pickOn.parentNode.classList.remove('is-on'); }
         pickOn = el || null;   // the inner .ppin; its .ppin-m marker comes to the front
         if (pickOn) { pickOn.classList.add('is-on'); pickOn.parentNode && pickOn.parentNode.classList.add('is-on'); }
+        if (typeof queueGroups === 'function') queueGroups();   // the open pin always shows on its own
       }
       function openPick(p, el) {
         var place = places.filter(function (x) { return x.listing === p.listing; })[0] || {
@@ -3013,6 +3030,134 @@
         cardAt = [p.lng, p.lat];   // the pin into the part of the map the card leaves free
         map.easeTo({ center: cardAt, offset: cardOffset(), duration: 450, essential: true });
       }
+      // ---- Dark map: brighter pin colours (body.map-dark) ----
+      // The page sends each place's colour for a light map; on a dark one the same hue is lifted (lighter, a bit
+      // more saturated) so the pins stand out on dark grey.
+      var mapDark = false;
+      function brighten(hex) {
+        var m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+        if (!m) return '#6cc28a';
+        var n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+        var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, sat = 0, d = mx - mn;
+        if (d) {
+          sat = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+          h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+          h /= 6;
+        }
+        l = Math.max(l, 0.6); sat = d ? Math.max(sat, 0.55) : sat;   // greys stay grey, just lighter
+        function f(t) { var q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat, p2 = 2 * l - q; t = (t + 1) % 1;
+          return t < 1 / 6 ? p2 + (q - p2) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p2 + (q - p2) * (2 / 3 - t) * 6 : p2; }
+        function hx(v) { return ('0' + Math.round(v * 255).toString(16)).slice(-2); }
+        return '#' + hx(f(h + 1 / 3)) + hx(f(h)) + hx(f(h - 1 / 3));
+      }
+      function styleIsDark() {
+        var st = map.getStyle() || {}, dark = false;
+        (st.layers || []).some(function (l) {
+          if (l.type !== 'background') return false;
+          var c = JSON.stringify((l.paint || {})['background-color'] || '');
+          var hex = c.match(/#([0-9a-f]{6})/i), rgb = c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/i), hsl = c.match(/hsla?\([\d.]+,\s*[\d.]+%,\s*([\d.]+)%/i);
+          if (hex) { var n = parseInt(hex[1], 16); dark = ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 3 < 110; }
+          else if (rgb) dark = (+rgb[1] + +rgb[2] + +rgb[3]) / 3 < 110;
+          else if (hsl) dark = +hsl[1] < 40;
+          return true;
+        });
+        if (!dark && (st.imports || []).length) {   // Mapbox Standard: dark when lit for dusk or night
+          try { var lp = map.getConfigProperty(st.imports[0].id, 'lightPreset'); dark = lp === 'night' || lp === 'dusk'; } catch (e) {}
+        }
+        return dark;
+      }
+      function pickColor(p) { return mapDark ? brighten(p.color || '#2f5e3a') : p.color; }
+      map.on('style.load', function () {
+        mapDark = styleIsDark();
+        document.body.classList.toggle('map-dark', mapDark);
+        Object.keys(pickPins).forEach(function (k) {   // repaint the pins already on the map
+          var m = pickPins[k], c = pickColor(m._pick), inner = m.getElement().firstChild;
+          if (c) inner.style.setProperty('--pc', c); else inner.style.removeProperty('--pc');
+        });
+        groupPicks();
+      });
+
+      // ---- Groups: pins that would overlap become one bubble with a count ----
+      // Worked out on screen after each move or zoom (and when the pins change): pins closer than GROUP_PX to each
+      // other join a group; the open pin always stays itself. From zoom 19 every pin is on its own, and pins that
+      // still sit on top of each other there (shops in one building) fan out in a small ring round their spot.
+      var GROUP_PX = 30, GROUP_MAX_ZOOM = 19, groupMarkers = [];
+      function spreadPicks(all) {
+        var pts = all.map(function (m) { var px = map.project(m.getLngLat()); return { m: m, x: px.x, y: px.y, used: false }; });
+        pts.forEach(function (a) {
+          if (a.used) return;
+          var ring = pts.filter(function (b) { return !b.used && Math.abs(b.x - a.x) < 22 && Math.abs(b.y - a.y) < 22; });
+          ring.forEach(function (b) { b.used = true; });
+          if (ring.length < 2) { a.m.setOffset([0, 0]); return; }
+          var r = Math.max(24, ring.length * 7);
+          ring.forEach(function (b, i) {
+            var t = (i / ring.length) * Math.PI * 2 - Math.PI / 2;
+            b.m.setOffset([Math.round(Math.cos(t) * r + (a.x - b.x)), Math.round(Math.sin(t) * r + (a.y - b.y))]);
+          });
+        });
+      }
+      function groupPicks() {
+        groupMarkers.forEach(function (g) { g.remove(); });
+        groupMarkers = [];
+        var all = Object.keys(pickPins).map(function (k) { return pickPins[k]; });
+        all.forEach(function (m) { m.getElement().style.visibility = ''; m.setOffset([0, 0]); });
+        if (all.length < 2 || walk) return;
+        if (map.getZoom() >= GROUP_MAX_ZOOM) { spreadPicks(all); return; }
+        var openBox = pickOn ? pickOn.parentNode : null;
+        var pts = all.filter(function (m) { return m.getElement() !== openBox; }).map(function (m) {
+          var ll = m.getLngLat(), px = map.project(ll);
+          return { m: m, ll: ll, x: px.x, y: px.y - (m._pick.small ? 0 : 19), big: !m._pick.small, used: false };   // a pin's middle, not its tip
+        });
+        pts.sort(function (a, b) { return (b.big - a.big); });   // pins claim their neighbours before dots do
+        var W = map.getContainer().clientWidth, H = map.getContainer().clientHeight;
+        pts.forEach(function (a) {
+          if (a.used || a.x < -60 || a.y < -60 || a.x > W + 60 || a.y > H + 60) return;
+          var members = [a];
+          pts.forEach(function (b) {
+            if (b !== a && !b.used && Math.abs(b.x - a.x) < GROUP_PX && Math.abs(b.y - a.y) < GROUP_PX) members.push(b);
+          });
+          if (members.length < 2) return;
+          // pull in pins touching the group's middle too, so one bubble doesn't sit beside another
+          var cx = 0, cy = 0;
+          members.forEach(function (q) { cx += q.x; cy += q.y; });
+          cx /= members.length; cy /= members.length;
+          pts.forEach(function (b) {
+            if (!b.used && members.indexOf(b) < 0 && Math.abs(b.x - cx) < GROUP_PX && Math.abs(b.y - cy) < GROUP_PX) members.push(b);
+          });
+          var lng = 0, lat = 0, colors = {};
+          members.forEach(function (q) {
+            q.used = true; q.m.getElement().style.visibility = 'hidden';
+            lng += q.ll.lng; lat += q.ll.lat;
+            var c = pickColor(q.m._pick) || '#2f5e3a'; colors[c] = (colors[c] || 0) + 1;
+          });
+          var top = Object.keys(colors).sort(function (x, y) { return colors[y] - colors[x]; })[0];
+          var box = document.createElement('div');
+          box.className = 'pgrp-m';
+          box.setAttribute('role', 'button');
+          box.setAttribute('tabindex', '0');
+          box.setAttribute('aria-label', members.length + ' places here. Zoom in to see them.');
+          var el = document.createElement('div');
+          el.className = 'pgrp';
+          el.style.setProperty('--gc', top);
+          el.textContent = String(members.length);
+          box.appendChild(el);
+          var at = [lng / members.length, lat / members.length];
+          function open(ev) {
+            ev.stopPropagation();
+            var bb = new mapboxgl.LngLatBounds();
+            members.forEach(function (q) { bb.extend(q.ll); });
+            map.fitBounds(bb, { padding: { top: topUi + 70, bottom: sheetPad + (sheetPad ? LIFT : 0) + 70, left: 70, right: 70 + rightUi },
+                                maxZoom: Math.max(map.getZoom() + 1.5, GROUP_MAX_ZOOM + 0.2), duration: 600, essential: true });
+          }
+          box.addEventListener('click', open);
+          box.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(ev); } });
+          groupMarkers.push(new mapboxgl.Marker({ element: box, anchor: 'center' }).setLngLat(at).addTo(map));
+        });
+      }
+      var groupRaf = 0;
+      function queueGroups() { cancelAnimationFrame(groupRaf); groupRaf = requestAnimationFrame(groupPicks); }
+      map.on('moveend', queueGroups);
+
       function paintPickPins(list) {
         var keep = {};
         (Array.isArray(list) ? list : []).slice(0, 120).forEach(function (raw) {
@@ -3020,7 +3165,7 @@
           if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$/.test(slug) || !isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
           var p = { listing: slug, lat: lat, lng: lng, name: String(raw.name || '').slice(0, 120), category: String(raw.category || '').slice(0, 60),
                     small: !!raw.small, color: /^#[0-9a-fA-F]{6}$/.test(String(raw.color || '')) ? String(raw.color) : '' };
-          function paint(inner) { if (p.color) inner.style.setProperty('--pc', p.color); else inner.style.removeProperty('--pc'); }
+          function paint(inner) { var c = pickColor(p); if (c) inner.style.setProperty('--pc', c); else inner.style.removeProperty('--pc'); }
           keep[slug] = true;
           var m = pickPins[slug], existed = !!m, wasOn = false;
           if (m && !!m._pick.small === p.small) { m.setLngLat([lng, lat]); m._pick = p; paint(m.getElement().firstChild); return; }
@@ -3056,6 +3201,7 @@
           if (pickOn && pickPins[slug].getElement() === pickOn.parentNode) pickMark(null);
           pickPins[slug].remove(); delete pickPins[slug];
         });
+        queueGroups();
       }
       window.addEventListener('message', function (e) {
         if (e.source !== window.parent || window.parent === window || !e.data || e.data.type !== 'mansfield:picks') return;
